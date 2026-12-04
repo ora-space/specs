@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 插件日志：Host 按已知运行时值尽力脱敏
@@ -12,9 +12,10 @@ status: approved
 的脱敏：只匹配明文子串，不解析 JSON 转义、百分号编码或 base64；跨 64 KiB 分片的超长值会部分
 泄露；它不把「已脱敏」宣称为「日志绝不泄露」。
 
-本 ADR 目前是 `approved`。实现落在 `ora-plugin-runtime`（匹配）、`ora-plugin-lifecycle`
-（登记表订阅）、共享 `ora-agent-runtime`（交付点采集）与各宿主的 spawn 环境提供者，不改
-Plugin Protocol 的对外字段，也不改变日志的归属、级别、队列、容量与收尾语义。
+本 ADR 目前是 `implemented`，落地于 desktop 与 Node 共用的实现：`ora-plugin-runtime`
+（匹配）、`ora-plugin-lifecycle`（登记表订阅）、共享 `ora-agent-runtime`（交付点采集）与各
+宿主的 spawn 环境提供者，不改 Plugin Protocol 的对外字段，也不改变日志的归属、级别、队列、
+容量与收尾语义。
 
 核心验证义务见 [核心用例](../../../../test-cases/desktop/plugin/logging/redact-known-runtime-values.md)。
 
@@ -94,10 +95,10 @@ stderr 字节经 `decode → filter(level) → render JSONL → 有界队列 →
   `[REDACTED]`。结果与登记顺序无关，任何登记值的任何字节都不会残留在被匹配的区间之外。
 - **代价**：匹配器（如 Aho-Corasick 自动机）在注册表变化时构建一次；每条记录的匹配为
   O(记录长度 + 匹配数)，与登记值个数无关；注册表为空时不做任何工作。
-- **失败语义**：只有包含该值的匹配器发布之后，值才算「登记成功」，登记成功前不算覆盖。首次
-  超限或匹配器构建失败即拒绝本次新增的值，并停止该进程代后续新值登记，不将其视为登记成功；
-  日志继续用上一版已成功发布的匹配器覆盖已登记值。每个进程代第一次记一条只含计数、不含值的
-  Host 告警，不丢弃、不阻塞记录。
+- **失败语义**：包含某个值的匹配器发布后，该值才算登记成功。遇到首个超限值时，拒绝该值及本批
+  余下的值，此前接纳的新增值仍可随本批匹配器成功发布。候选匹配器构建失败时，本批新增值全部
+  未登记，日志继续使用此前成功发布的匹配器。两种情况都会停止该进程代后续的新值登记，每代首次
+  记一条不含候选值的 Host 告警，日志记录继续处理。
 - 占位符统一为 `[REDACTED]`，与 `SessionMcpBinding` 的 `Debug` 占位一致，避免在日志里引入
   新的可识别标记。
 
@@ -154,9 +155,9 @@ setup 的 `MAX_SESSION_MCP_SETTINGS_BYTES` 同量级，desktop 还是多会话�
 2. 脱敏值由 Host 登记，插件不能读取或覆盖；注册表为空时管道行为与未实现脱敏时完全一致。
 3. 脱敏不改写 Host 写入的字段、记录条数与入队顺序；队列字节核算按脱敏后的渲染长度计算；
    脱敏后单条记录长度增长有上界（由最小长度与占位符长度决定）。
-4. 匹配器构建失败或注册表超限时，本次新增的值不算登记成功，并停止该进程代后续新值登记，日志
-   继续用上一版已成功发布的匹配器；每个进程代第一次记一条 Host 告警，不丢弃、不阻塞记录，
-   不改变记录数量。
+4. 注册表超限时，首个超限值及本批余下的值不登记，此前接纳的新增值在匹配器成功发布后生效。
+   匹配器构建失败时，本批新增值均不登记，日志继续使用此前成功发布的匹配器。两种情况都会停止
+   该进程代后续的新值登记，每代首次记一条 Host 告警，日志记录继续处理，不改变记录数量。
 5. 脱敏是尽力而为的明文子串替换，不承诺覆盖 JSON 转义、百分号编码、base64 或跨分片值。
 6. 对任一登记成功的值 S（满足登记规则），Host 把 S 交付给插件之后，该插件进程代写到 stderr
    的任何包含 S 的完整帧（raw 行或 v1 envelope 的任何插件可控字段），落盘到该 Plugin ID 日志
@@ -195,10 +196,10 @@ setup 的 `MAX_SESSION_MCP_SETTINGS_BYTES` 同量级，desktop 还是多会话�
 
 1. **ADR 评审**：本 ADR 已评审到 `approved`，核心用例在同一 PR 补齐（证据先 `Missing`）。
 2. **实现**：`ora-plugin-lifecycle` 登记表订阅 + `ora-agent-runtime` 交付点采集 + 宿主 spawn
-   环境提供者 + `ora-plugin-runtime` 管道匹配（三段各自可验收）。
-3. **落地同步**：实现验证后把 ADR 改为 `implemented`，并按最终实现同步正文与核心用例证据；
-   同时把以下既有文档里「按已知运行时值的尽力脱敏，circus#1294 承接」的引用改指向本 ADR，并
-   在 Skill ADR 的已知边界里注明「插件日志已有尽力脱敏」：
+   环境提供者 + `ora-plugin-runtime` 管道匹配，已合入 desktop#865（`a6b98e3b`）。
+3. **落地同步**：实现验证后本 ADR 已改为 `implemented`，并按最终实现同步正文与核心用例证据；
+   同时把以下既有文档里「按已知运行时值的尽力脱敏」的引用改指向本 ADR，并在 Skill ADR 的已知
+   边界里注明「插件日志已有尽力脱敏」：
    - `decisions/node/agent-runtime/20261114-explicit-session-mcp-in-agent-session-spec.md`
    - `decisions/node/agent-runtime/20261118-host-mcp-servers-in-agent-session-spec.md`
    - `test-cases/node/agent-runtime/session-mcp.md`

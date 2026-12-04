@@ -189,7 +189,7 @@ Agent 或要求 Controller 重放凭据。
   持久投影只有 `host_mcp_server_names`，关闭数据库后扫描其目录不含标记；空列表的行与旧版逐字节相同；重开后名称仍在。
   Node 数据库不启用 WAL，扫描覆盖数据库目录下的全部文件。
 - 范围：上面的扫描证明 Node 自己写入的表面。Agent 自己写到 stderr、由 Node 持久化到插件日志的内容不在 D3 范围内，
-  本用例不登记为已覆盖；按值的尽力脱敏见 [circus#1294](https://github.com/ora-space/circus/issues/1294)。
+  本用例不登记为已覆盖；按值的尽力脱敏见 [插件日志脱敏 ADR](../../../decisions/desktop/plugin/logging/20261120-redact-known-runtime-values.md)。
 - 缺口（Partial）：没有带宿主 Server 的“受理后崩溃、重启结算 `interrupted`”测试。重开数据库测试只证明持久输入可解码、
   只有名称；重启结算沿用现有 `interrupted` 路径，未针对宿主 Server 重测。
 

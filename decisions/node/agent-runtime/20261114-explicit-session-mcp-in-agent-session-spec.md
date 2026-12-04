@@ -99,8 +99,8 @@ Node 的结构化 setup 失败携带稳定 code，并在适用时携带 Plugin I
 `transport`（`stdio` 或 `http`），无法确定的字段省略，其他终态也省略。它们是标识而非值，包编译或
 I/O 错误不透传原始文本。
 不把启动帧当作诊断记录，也不把 ACP 请求体写日志。
-宿主插件日志（`plugin.log`）持久化的 Agent 自写 stderr 不在 D3 范围内（Node 不过滤 Agent 输出，见
-“风险”），按已知运行时值的尽力脱敏由 [circus#1294](https://github.com/ora-space/circus/issues/1294) 承接。
+Agent 自己写到 stderr、由宿主持久化到 `plugin.log` 的内容不在 D3 范围内。宿主对其中已知运行时值
+的尽力脱敏见 [插件日志脱敏 ADR](../../desktop/plugin/logging/20261120-redact-known-runtime-values.md)。
 
 持久输入保留 MCP 身份、版本和空 Settings。身份、版本及其他原字段参与重复执行比较，Setting 值不参与：
 重发相同 execution 不替换正在使用的内存值；需要改变值必须创建新 execution。受理后进程崩溃不从
@@ -170,8 +170,8 @@ D5 要求 Separate workload 目录与 Node home、installed 包目录同在**同
 
 凭据将到达 Agent 和所选 MCP，平台不能以“控制面无凭据”描述此路径。需要保证帧诊断、错误及输入
 Debug 不输出值；本 ADR 不定义对恶意 Agent 在普通输出中主动回显任意凭据的通用内容过滤（Agent 写到
-stderr 的回显会进入 Node 持久化的 `plugin.log`，按已知运行时值的尽力脱敏由
-[circus#1294](https://github.com/ora-space/circus/issues/1294) 承接）。
+stderr 的回显会进入 Node 持久化的 `plugin.log`，按已知运行时值的尽力脱敏见
+[插件日志脱敏 ADR](../../desktop/plugin/logging/20261120-redact-known-runtime-values.md)）。
 本决策本身不增加 live refresh、会话 restore、Node Host health probes、取消回合（#1110）或 Cloud 实现。
 Node 侧其后由[会话 MCP 刷新与宿主健康](./20261116-session-mcp-refresh-and-host-health.md)（`implemented`）
 D1–D4 提供 live refresh、D7 提供已授权会话的宿主健康探测；会话 restore 由消费该能力的 Controller

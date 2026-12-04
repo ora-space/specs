@@ -149,7 +149,7 @@ session/<会话 id>.jsonl                         只在会话诊断包里
 | ACP 帧内容 | 只在 debug 构建中以 TRACE 级别记录。发送方向会把 `session/new` 和 `session/load` 的 `mcpServers` 换成 `[REDACTED]`，接收方向不做处理 | release 构建不受影响。debug 构建只用于开发，导出不为它另作承诺 |
 | surface 页面的导航、弹窗、下载 URL | 以 INFO / WARN 记录完整 URL。第三方页面的 URL 可能在查询串或片段里带一次性 code 或签名 | **导出上线前修掉**：这类字段只记录 scheme、host 和 path，去掉 userinfo、查询串和片段 |
 | 插件市场下载 URL | 以 INFO 记录，来自公开的 registry 索引 | 不变；同样去掉 userinfo，防止源地址里内嵌了凭据 |
-| 插件日志 | 不在 Ora 日志里。已知运行时值的脱敏已由 [desktop#865](https://github.com/ora-space/desktop/pull/865)（`a6b98e3b`）实现，仍只是尽力而为；那份 ADR 等它的落地 PR 再转 `implemented`。**此前版本写下的插件日志没有脱敏**，保留期内的旧文件会把明文原样带进包 | 不变。D3 的说明写明"插件内容"和"历史日志仍可能含未脱敏的凭据" |
+| 插件日志 | 不在 Ora 日志里。已知运行时值的脱敏已由 [desktop#865](https://github.com/ora-space/desktop/pull/865)（`a6b98e3b`）实现，仍只是尽力而为；那份 [ADR](../plugin/logging/20261120-redact-known-runtime-values.md) 已转 `implemented`。**此前版本写下的插件日志没有脱敏**，保留期内的旧文件会把明文原样带进包 | 不变。D3 的说明写明"插件内容"和"历史日志仍可能含未脱敏的凭据" |
 
 上面两处"导出上线前修掉"放在落地顺序的第一步：一旦导出入口对普通用户开放，日志里多出的每个字段都可能被交出去。
 

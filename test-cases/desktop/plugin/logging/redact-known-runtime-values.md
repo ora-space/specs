@@ -1,7 +1,7 @@
 # Host 按已知运行时值脱敏插件日志
 
 决策依据：[插件日志脱敏 ADR](../../../../decisions/desktop/plugin/logging/20261120-redact-known-runtime-values.md)。
-本文记录长期验证义务及代表性直接测试。`Missing` 表示尚无对应直接证据，不能以相邻测试替代。
+本文记录长期验证义务及代表性直接测试。证据固定到 desktop 合并提交 `a6b98e3b`；下文 Rust 测试名称相对于所列源码文件，源码路径相对于 desktop 仓库根目录。`Partial` 表示已有直接但不完整的证据，`Missing` 表示尚无对应直接证据，不能以相邻测试替代。
 
 ## Known Runtime Values Must Be Registered Before Delivery and Never Persist
 
@@ -14,12 +14,12 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 交付前登记：sentinel 作为 Setting / 宿主请求头 / 模型 token / Skill secret / 完成工具 URL 被测试 Agent 打印到 stderr，`plugin.log` 不出现原文 | 待实现（pipeline 匹配 + 交付点采集 + 生命周期登记表的端到端 sentinel 测试） | Missing |
-| Node 路径覆盖：插件 MCP Setting（参与传输绑定的，含刷新后新值）、宿主 MCP URL 与请求头、模型 token（adapter token 与 legacy 环境 token）都脱敏 | 待实现（Node 交付点各自回显 sentinel 的测试） | Missing |
-| desktop 路径覆盖：插件 MCP Setting（参与传输绑定的）、Skill secret、工作流完成工具 URL 都脱敏 | 待实现（desktop 交付点各自回显 sentinel 的测试） | Missing |
-| 注册表只增不减、条数与总字节有界、超限不阻塞交付；刷新替换不撤销旧值 | 待实现（同进程代内刷新前后两值都回显的测试） | Missing |
-| desktop 同一进程代并发交付多个会话的值互不覆盖，单会话结束后该值仍保留在并集中 | 待实现（desktop 同代多会话交付后各自回显、会话结束后仍回显的测试） | Missing |
-| 插件不能读取或覆盖注册表；注册表为空时管道行为与未实现脱敏时完全一致 | 待实现（空注册表下管道逐字节不变的测试） | Missing |
+| 交付前登记：sentinel 作为 Setting / 宿主请求头 / 模型 token / Skill secret / 完成工具 URL 被测试 Agent 打印到 stderr，`plugin.log` 不出现原文 | `crates/agent-runtime/src/plugin_replacement_tests.rs`：`session_new_registers_mcp_values_before_delivery`、`session_load_registers_mcp_values_before_delivery`、`session_refresh_registers_mcp_values_before_delivery`、`agent_start_registers_the_model_token_before_delivery`（假 Agent 回复前用该代 matcher 断言 sentinel 已可脱敏）；`crates/plugin-runtime/src/plugin_log/pipeline_tests.rs`：`a_registered_value_is_redacted_from_the_rendered_line`；`crates/plugin-lifecycle/src/tests.rs`：`agent_launch_registers_environment_secrets_in_log_redactions`；`crates/plugin-lifecycle/src/runtime.rs`：`launcher_forwards_environment_secrets`。尚缺「真 Agent 进程回显 → plugin.log 全文不含原文」的单一端到端串联，load/refresh 在单线程 runtime 下「发出后立即登记、中间无 await」测不出 | Partial |
+| Node 路径覆盖：插件 MCP Setting（参与传输绑定的，含刷新后新值）、宿主 MCP URL 与请求头、模型 token（adapter token 与 legacy 环境 token）都脱敏 | `apps/ora-node/src/session/mcp/tests.rs`：`resolves_exact_packages_and_secret_free_revision`（snapshot 携带 `redactable_values`）；`apps/ora-node/src/session/host.rs`：`secret_values_carry_the_legacy_model_token`、`no_secrets_without_a_legacy_token`；`apps/ora-node/src/session/workload/tests.rs`：`the_view_launcher_forwards_environment_secrets`。尚缺 Node 端「回显到 plugin.log 不含原文」的端到端 | Partial |
+| desktop 路径覆盖：插件 MCP Setting（参与传输绑定的）、Skill secret、工作流完成工具 URL 都脱敏 | `crates/backend/src/plugin/skill_environment.rs`：`secret_values_include_only_secret_strings`、`rejected_packages_register_no_secrets`；交付点采集与 `session/new` 前的登记见上。尚缺 desktop 端「回显到 plugin.log 不含原文」的端到端，工作流完成工具 URL 经 `host_mcp_servers` 覆盖、无独立 sentinel 回显 | Partial |
+| 注册表只增不减、条数与总字节有界、超限不阻塞交付；刷新替换不撤销旧值 | `crates/plugin-lifecycle/src/redactions.rs`：`stops_registering_once_over_budget`、`the_count_bound_stops_at_the_257th_value`、`begin_generation_resets_values`、`end_generation_drops_only_its_own_generation`、`register_without_generation_accepts_nothing`。尚缺「同代内会话结束/刷新不撤销已登记值」的直接测试 | Partial |
+| desktop 同一进程代并发交付多个会话的值互不覆盖，单会话结束后该值仍保留在并集中 | 尚无对应直接证据 | Missing |
+| 插件不能读取或覆盖注册表；注册表为空时管道行为与未实现脱敏时完全一致 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`empty_redactions_are_a_noop`；「插件不能读取/覆盖注册表」由 watch 只读订阅保证，无直接测试 | Partial |
 
 - **决策依据：** D2、D4，不变量 2、6、7。
 
@@ -34,9 +34,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| Host 字段与 JSON 结构在脱敏后逐字节不变 | 待实现（登记值命中 `message`/`level`/`plugin_id` 等固定字段时仍保持 Host 字段不变的测试） | Missing |
-| 只登记 `String` 且长度 ≥ 8 字节；`Number`/`Boolean` 不登记 | 待实现 | Missing |
-| 队列字节核算按脱敏后渲染长度 | 待实现 | Missing |
+| Host 字段与 JSON 结构在脱敏后逐字节不变 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`host_fields_and_reserved_keys_keep_their_bytes`、`plugin_target_is_redacted_but_scalars_are_not`、`a_plugin_target_equal_to_the_host_name_is_still_redacted` 只断言部分字段；尚缺全部 Host 字段在脱敏前后的渲染字节对比 | Partial |
+| 只登记 `String` 且长度 ≥ 8 字节；`Number`/`Boolean` 不登记 | `crates/plugin-lifecycle/src/redactions.rs`：`registers_only_eligible_values`、`the_minimum_length_is_eligible_and_one_byte_less_is_not`；`crates/backend/src/plugin/skill_environment.rs`：`secret_values_include_only_secret_strings`（secret `Number` 不进脱敏集）；尚缺 MCP 路径非 `String`、`Boolean` 被排除的直接测试 | Partial |
+| 队列字节核算按脱敏后渲染长度 | 尚无在脱敏改变渲染长度时验证队列字节核算的直接测试 | Missing |
 
 - **决策依据：** D1、D3，不变量 1、3、8。
 
@@ -51,10 +51,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 完整落在一个分片内的登记值被替换，重叠/相邻命中合并后无残留字节 | 待实现（重叠值如 `abcdWXYZ` 与 `WXYZefgh` 在 `abcdWXYZefgh` 中不残留字节的测试） | Missing |
-| 每个分片各自脱敏，跨 64 KiB 分片明确为部分泄露 | 待实现 | Missing |
-| 转义字节的 raw 记录同样脱敏 | 待实现 | Missing |
-| 短于 8 字节不登记、raw 行字面转义序列/百分号编码/base64 不覆盖、Host 拥有之外的文件不受影响 | 待实现 | Missing |
-| 匹配器构建失败或注册表超限：该值及后续新值不登记、每个进程代只告警一次、不丢弃不阻塞记录 | 待实现 | Missing |
+| 完整落在一个分片内的登记值被替换，重叠/相邻命中合并后无残留字节 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`overlapping_spans_leave_no_residue`、`adjacent_spans_merge` | Covered |
+| 每个分片各自脱敏，跨 64 KiB 分片明确为部分泄露 | 无针对「脱敏值跨 64 KiB 分片两侧各保留明文」的直接测试，分片由 `decode_frame` 边界界定、脱敏按分片内各自执行 | Missing |
+| 转义字节的 raw 记录同样脱敏 | 尚无直接测试验证带 `escaped-bytes` 标记的记录仍会替换可匹配的登记值 | Missing |
+| 短于 8 字节不登记、raw 行字面转义序列/百分号编码/base64 不覆盖、Host 拥有之外的文件不受影响 | `crates/plugin-lifecycle/src/redactions.rs`：`the_minimum_length_is_eligible_and_one_byte_less_is_not`；编码形式不覆盖与 Host 拥有之外的文件无直接测试 | Partial |
+| 注册表超限时拒绝首个超限值及本批余下的值，成功发布后保留此前接纳的值；构建失败时保留原匹配器且本批新增值均未登记；两种情况均停止本代后续登记，每代只告警一次，日志记录继续处理 | `crates/plugin-lifecycle/src/redactions.rs`：`stops_registering_once_over_budget`、`values_before_the_overflow_are_kept`、`the_count_bound_stops_at_the_257th_value` 断言超限时的登记返回结果。尚缺对匹配器实际发布、构建失败、告警次数与日志继续处理的直接断言 | Partial |
 
 - **决策依据：** D3、D5，不变量 4、5。

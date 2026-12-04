@@ -176,9 +176,8 @@ Desktop 附加完成工具时的等待时间。宿主 Server 由 Controller 自�
 - 帧解码失败也属于错误链：JSON 解码器的错误文本可能回显字符串值，Node 记录或上报 `start_agent_session`
   的解码与校验失败时最多保留错误类别和字段路径，不保留解码器的原始错误文本。实现中解码失败只记录 JSON
   错误类别，校验失败只记录被拒绝的字段。
-- 宿主插件日志持久化的 Agent 自写 stderr 不在 D3 范围内：Agent 把收到的值写进自己的 stderr 时，Node 作为
-  插件日志宿主照常把它写入该 Agent 的插件日志；Node 不过滤 Agent 的输出（见“风险”中的“凭据到达 Agent”），
-  按值的尽力脱敏见 circus#1294。
+- Agent 自己写到 stderr、由 Node 持久化到该 Agent 插件日志的内容不在 D3 范围内。日志管道对其中已知
+  运行时值的尽力脱敏见 [插件日志脱敏 ADR](../../desktop/plugin/logging/20261120-redact-known-runtime-values.md)。
 - 持久输入只保留 Server 名称：持久投影使用独立的形状 `host_mcp_server_names`（名称字符串的列表），
   不复用线上类型，因此没有 URL 与请求头的持久行可以正常解码；空列表不被序列化，旧行与旧 Node 的
   数据库不受影响。运行值与持久投影必须在首次数据库写入前分开。
