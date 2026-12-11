@@ -17,7 +17,7 @@
 
 | 用例文件 | 风险面 |
 | --- | --- |
-| [rebuilt-binding-history.md](rebuilt-binding-history.md) | 单次/连续同 Agent 重建与重建后跨 Agent 切换的诊断段与原生会话归属（按 D5 已登记、ID 可匹配前提）、空历史重建仍结算交接并提交绑定、`update_session_binding` 失败保护、跨 Agent 切换后重启再重建单条 `HandoffDelivered` 结算、两行间崩溃安全重交、`render_handoff` 回合内注释与转写前言（含历史中还没有重建记录的首次重建）、升级前未记录重建兼容 |
+| [rebuilt-binding-history.md](rebuilt-binding-history.md) | 单次/连续同 Agent 重建与重建后跨 Agent 切换的诊断段与原生会话归属（保留 D5 前提与优先级）、空历史重建仍结算交接并提交绑定、重建历史读取失败不结算不提交、`update_session_binding` 失败保护、跨 Agent 切换后重启再重建单条 `HandoffDelivered` 结算、两行间崩溃安全重交、`render_handoff` 回合内注释与转写前言（含首次重建不归给接收方与 D1.3 `Recorded` 路径保留跨 Agent 前言）、升级前未记录重建兼容 |
 
 [会话选项决策](../../../../../decisions/desktop/core/agent/session/20261125-session-options-single-source.md)（`implemented`，代表性证据固定于 desktop `d35f4d1a`）的验证义务：
 
