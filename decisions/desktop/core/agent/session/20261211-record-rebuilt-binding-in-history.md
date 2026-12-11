@@ -4,7 +4,7 @@ status: approved
 
 # 同 Agent 重建绑定提交后复用 AgentSwitched 与 HandoffDelivered 写入历史
 
-当运行时因 `session/load` 不支持、加载失败或陈旧恢复重试而在同一 Agent 下重建 provider 会话，并在携带历史转写的首条 prompt 被接受后提交新绑定（`commit_rebuilt_binding`）时，仅在 `sessions` 行更新成功后，向会话历史 JSONL 追加 `AgentSwitched { from: agent_ref, to: agent_ref, agent_session_id }`，并紧接着写入恰好一条 `HandoffDelivered { agent_session_id }`。跨 Agent 切换后未发 prompt 即重启再触发重建的路径（原欠账为 `Recorded`）同样只写一条 `HandoffDelivered`，顺带消除无前驱绑定段的悬空交付记录。
+当运行时因 `session/load` 不支持、加载失败或陈旧恢复重试而在同一 Agent 下重建 provider 会话，并在首条结算交接的 prompt 被接受后提交新绑定（`commit_rebuilt_binding`）时（该 prompt 不一定携带转写，例如没有可转写历史的空历史，见 D1.1），仅在 `sessions` 行更新成功后，向会话历史 JSONL 追加 `AgentSwitched { from: agent_ref, to: agent_ref, agent_session_id }`，并紧接着写入恰好一条 `HandoffDelivered { agent_session_id }`。跨 Agent 切换后未发 prompt 即重启再触发重建的路径（原欠账为 `Recorded`）同样只写一条 `HandoffDelivered`，顺带消除无前驱绑定段的悬空交付记录。
 
 本文依据 [circus#1907](https://github.com/ora-space/circus/issues/1907) owner 结论定稿为 `approved`，待 `ora-space/desktop` 按 [circus#1907](https://github.com/ora-space/circus/issues/1907) 运行 2 实现并合并后于运行 3 同步为 `implemented`。
 
@@ -39,7 +39,7 @@ status: approved
 
 ### D1：在 `update_session_binding` 成功后追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`
 
-1. **提交前提与写入顺序**：同 Agent 重建后的绑定仍延迟至携带转写的首条 prompt 被 provider 接受（`settles_handoff`）时提交。提交时先执行 `update_session_binding` 更新 SQLite `sessions` 行；**仅当数据库更新成功后**，按序向会话历史 JSONL 追加：
+1. **提交前提与写入顺序**：同 Agent 重建后的绑定仍延迟至**首条结算交接的 prompt**（`AgentPrompt.settles_handoff == true`）被 provider 接受时提交，**不以「是否携带转写」为前提**：现有实现里 `rebuild_prompt` 与 `prompt_for_agent` 在 `render_handoff` 返回 `None`（没有可转写的历史，例如会话从未发过 prompt）时仍返回 `settles_handoff: true` 且 `prefix_len: 0`，这类 prompt 被接受同样结算交接并提交重建绑定；只有历史读取失败（`rebuild_prompt` 返回 `None`、`prompt_for_agent` 返回 `settles_handoff: false`）时本条 prompt 不结算、绑定不提交。提交时先执行 `update_session_binding` 更新 SQLite `sessions` 行；**仅当数据库更新成功后**，按序向会话历史 JSONL 追加：
    - 第一条：`HistoryRecord::AgentSwitched(AgentSwitch { from: agent_ref, to: agent_ref, agent_session_id })`；
    - 第二条：紧接着写入**恰好一条** `HistoryRecord::HandoffDelivered { agent_session_id }`。
 2. **写库失败不写历史**：若 `update_session_binding` 返回错误，不得追加 `AgentSwitched` 或 `HandoffDelivered`，维持既有行为（重建绑定留在内存中，并保留清理守卫），避免 JSONL 记载数据库从未提交的绑定。
@@ -61,20 +61,24 @@ status: approved
 
 为什么：`HistoryRecord` 使用 `#[serde(tag = "type")]` 且无未知变体兜底，引入新变体无论是否提升 `SCHEMA_VERSION` 都会破坏旧版读取或与「不改写既有 v2 `Meta`」冲突；复用 `AgentSwitched` 在零 schema 变更的前提下满足全部诊断与 D5 归属需求。
 
-### D3：`render_handoff` 区分同 Agent 重建与跨 Agent 切换的转写提示
+### D3：`render_handoff` 区分同 Agent 重建与跨 Agent 切换的转写表述（前言与回合内注释）
 
-当 `ora-history` 的 `render_handoff` / `collect_turns` 遍历历史记录构造交接转写文本时，遇到 `from == to` 的 `AgentSwitched` 记录，**不得**生成「对话从 Agent X 切换到 Agent X（`The conversation moved from X to X at this point.`）」这类误导性注释；应改为准确说明同一 Agent 在此处重建了 provider 会话（或省略跨 Agent 切换提示），使后续接收转写的 Agent 不会误解会话归属。跨 Agent 切换（`from != to`）仍保持原有切换提示。
+当 `ora-history` 的 `render_handoff` / `collect_turns` 构造交接转写文本时，同 Agent 重建与跨 Agent 切换必须给出不同表述，覆盖两处：
 
-为什么：交接转写会直接作为上下文喂给后续 Agent；出现「moved from X to X」不仅语义错误，也会干扰后续模型的理解。
+1. **回合内注释**（`collect_turns` 遇到 `AgentSwitched`）：`from == to` 时**不得**生成「对话从 Agent X 切换到 Agent X（`The conversation moved from X to X at this point.`）」这类误导性注释；应改为准确说明同一 Agent 在此处重建了 provider 会话（或省略跨 Agent 切换提示），使后续接收转写的 Agent 不会误解会话归属。跨 Agent 切换（`from != to`）仍保持原有切换提示。
+2. **转写前言**（`render_handoff` 开头）：现状无条件写「`This conversation was previously handled by a different coding agent`」，并按 `previous_agent`（最近一条 `AgentSwitched.from`，否则 `Meta.agent_ref`）附上产出方。同 Agent 重建时接收方与产出方是同一个 Agent，**不得**声称对话由「另一个不同的 coding agent」处理；应改为按同一 Agent 重建表述（例如说明 provider 会话被重建、下面是同一 Agent 早前会话的记录），跨 Agent 切换（`from != to`）仍保留原有前言。
+   - **历史中还没有重建记录的情况**：首次同 Agent 重建时，转写在本次 `AgentSwitched { from == to }` 写入之前渲染（重建 prompt 按提交前的 `durable_bytes` 截止读取历史），历史里没有任何重建记录可供识别。因此前言的正确性不能只靠历史里已有的 `from == to` 记录推断：渲染侧必须知道接收方 `agent_ref`（或本次交接是否为同 Agent 重建），仅凭历史记录无法区分「首次同 Agent 重建」与「跨 Agent 切换」。
+
+为什么：交接转写会直接作为上下文喂给后续 Agent；同 Agent 重建时「moved from X to X」与「previously handled by a different coding agent」都是错误事实，只修回合内注释仍会让接收方读到错误前言（`actor_prompt.rs` 结算交接处的注释也把「前言声明工作属于另一个 Agent」当作不重复注入的理由）。
 
 ## 不变量
 
 1. 同 Agent 重建仅在 `update_session_binding` 持久化成功后才向 JSONL 追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`；数据库更新失败时两者均不写入。
-2. 单次同 Agent 重建、连续两次及以上同 Agent 重建、同 Agent 重建后再跨 Agent 切换三种路径下，诊断面板均展示完整的有序绑定段，且原生会话浏览器将每个被替换的旧 `agent_session_id` 与当前绑定均判为 `origin: "ora"` 并拒绝恢复命令。
+2. 单次同 Agent 重建、连续两次及以上同 Agent 重建、同 Agent 重建后再跨 Agent 切换三种路径下，诊断面板均展示完整的有序绑定段；原生会话浏览器对每个被替换的旧 `agent_session_id` 与当前绑定的归属判定按[原生会话浏览器根决策](../native-session/0-read-only-native-session-browser.md) D5 的前提执行：仅当该 `agent_ref` 已登记映射到对应 harness、且 id 等价前提经核验成立时判为 `origin: "ora"` 并拒绝恢复命令；未登记 `agent_ref` 的绑定按 D5「按 id 收窄的失败关闭」把对应原生会话标为 `origin: "unknown"` 并同样拒绝恢复命令，不因补写历史而放行。
 3. 跨 Agent 切换后未发 prompt 即重启再触发同 Agent 重建时，JSONL 写入 `AgentSwitched { from == to }` 后紧跟恰好一条 `HandoffDelivered`，既不留下无前驱绑定段的悬空 `HandoffDelivered`，也不重复写入两条 `HandoffDelivered`。
 4. `AgentSwitched` 与 `HandoffDelivered` 之间发生崩溃或第二行写失败时，重启后 `binding_needs_handoff` 返回 `true`，下一次 prompt 安全多注入一次转写而不漏交历史上下文。
 5. `SCHEMA_VERSION` 保持 `2`，不新增 `HistoryRecord` 变体，不改写既有 JSONL，不追补升级前已丢失的旧绑定；升级前已发生未记录重建的历史在升级后继续重建仍保持 `Readable`。
-6. `render_handoff` 遇到 `from == to` 的 `AgentSwitched` 时，不输出「从同一 Agent 切换到同一 Agent」的误导性文案。
+6. `render_handoff` 在同 Agent 重建时不得声称对话由另一个不同的 Agent 处理：回合内注释不输出「从同一 Agent 切换到同一 Agent」，转写前言也不写「`previously handled by a different coding agent`」；该要求覆盖历史中还没有任何重建记录的首次同 Agent 重建（转写在本次 `AgentSwitched { from == to }` 写入之前渲染）。跨 Agent 切换（`from != to`）仍保留原有前言与切换提示。
 
 ## 为什么不是这些替代方案
 
@@ -88,6 +92,7 @@ status: approved
 
 1. **升级前历史缺口不可追补**：在本决策生效之前已因连续重建或重建后切换而被覆盖丢失的旧 `agent_session_id` 无法从既有存储恢复，按 D2 保持现状不伪造。
 2. **写库与写盘之间的崩溃窗口**：若进程在 `update_session_binding` 提交成功之后、追加 `AgentSwitched` 之前崩溃，该次重建的绑定仍仅存在于 `sessions` 当前行（诊断面板显示为 `live` 段），属于会话根 ADR D2 已接受的崩溃窗口边界。
+3. **历史写入端的残行拼接（非本决策引入）**：写入端直接在文件尾追加整行，第二行（`HandoffDelivered`）只写入一部分时，下一次追加会与残行拼成一行无效 JSON，读取端按 `Damaged` 丢弃该行，残行与新记录一起丢失；这与 `ora-space/desktop#930` 审查里的撕裂行问题同源。该问题由写入端原有行为导致，不由本 ADR 引入，本 ADR 不改变写入端行为；由 [circus#1915](https://github.com/ora-space/circus/issues/1915) 跟踪。
 
 ## 落地顺序
 
