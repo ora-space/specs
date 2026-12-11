@@ -172,7 +172,7 @@ prompt 在进入 Agent 前失败（例如 MCP refresh 失败被挡在 admission 
 **清单读取失败语义**（区分整份清单失败与单条目失败）：
 
 - **整份清单读取失败**（如 SQLite 查询错误）：本轮跳过清单注入，且不更新或初始化已告知清单（既不发出误移除增量，也不固化空基线）；在 `session/new` / `session/load` setup 阶段记录告警并省略可选的 `_meta["ora/skillDirectories"]`。
-- **单个条目 `SKILL.md` 读取失败**（I/O 或权限错误）：将对应 `SKILL.md` 路径记入 `unreadable_paths` 标为“未知”——已告知的路径不宣告移除并在后续轮次保留记录，未告知的路径不新增，其余可读条目照常注入与更新。（已知边界：包目录本身不可读与 `SKILL.md` 不可读的区分由 `ora-space/circus#1533` 跟进。）
+- **单个条目 `SKILL.md` 读取失败**（I/O 或权限错误）：将对应 `SKILL.md` 路径记入 `unreadable_paths` 标为“未知”——已告知的路径不宣告移除并在后续轮次保留记录，未告知的路径不新增，其余可读条目照常注入与更新。（包目录本身不可读与 `SKILL.md` 不可读的区分见 [Skill 包读不了时可用性为 Unknown](../../../../plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md)。）
 
 已告知清单这份记录只存在于内存，不写入 Ora Session 或 SQLite；清单块本身只是随 prompt 发给 Agent 的内容。以下
 情况清空已告知清单，下一条用户 prompt 携带全量 `<available_skills>`：
@@ -304,7 +304,7 @@ MCP 的 Desired/Active 收敛、prompt admission 和全量成败规则不变。
 - **Claude Code 原生 Skill 接入**：当前 Agent 插件仅转发 `additionalDirectories` 与 `_meta["ora/skillDirectories"]`，尚未接入 Claude Code 原生 Skill 工具与 `/skill名` 入口，原生 Skill 接入与声明机制由 `ora-space/circus#1511` 跟进。
 - **工作流编辑器存 catalog ID**：当前编辑器仍按裸名称引用，遇同名多候选以 `workflow_skill_ambiguous` 拒绝；编辑器改存 catalog ID 及同名歧义处理由 `ora-space/circus#1527` / `ora-space/circus#1563` 决策跟进。
 - **通用的插件最低宿主版本机制**：`ora-space/circus#1582` 已定这次不为最低宿主版本加 manifest 字段或 marketplace 门控，靠发版顺序和发版说明（见“风险与迁移”）。是否作为以后版本的通用机制（manifest 字段、安装校验、市场按版本筛选）要改 registry 契约、plugin-sdk 和 Desktop 安装校验，超出本文范围，需要时另行决策。
-- **包目录不可读的细粒度区分**：包目录本身不可读时目前仍被 `Path::is_file()` 当作不存在（见 `ora-space/circus#1533`）。
+- **包目录不可读的细粒度区分**：由 [Skill 包读不了时可用性为 Unknown](../../../../plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md) 决定：包目录本身不可读返回 `Unknown`（I/O 无法判定），不再被 `Path::is_file()` 当作不存在。
 - **清单预算**：Skill 很多时清单可能很长。截断、分页或按相关性选择会改变“Agent 知道全部已安装 Skill”的承诺，需要单独决策。
 - **按 Workspace 或会话选择 Skill**：本文中已安装 Skill 对所有会话可见；选择与排除需要新的用户意图和持久化模型。
 - **Skill 隔离**：清单与可读根不是安全边界，Agent 能读取所有已安装 Skill。严格隔离需要新的授权与文件可见性模型。
