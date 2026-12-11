@@ -30,7 +30,7 @@ status: approved
 | 同上 D2（`AgentSwitched` 语义与绑定历史来源） | **修改** | 改为本 ADR D1、D2：`AgentSwitched` 从仅记录跨 Agent 切换扩展到同 Agent 重建（`from == to`）；同 Agent 重建提交成功后落盘为带记录时间的历史段，不再仅存于 `sessions` 当前行。崩溃窗口未落盘与升级前已丢失的旧绑定仍不伪造、不追补，由 `live` 段表达已知当前事实 |
 | 同上 D3–D5 与「不新建绑定持久化账本」 | 继承，不变 | 专用查询、暴露边界、诊断面板与工作流索引不变；继续以 JSONL 与 `sessions` 行为唯一事实来源 |
 | [长历史流式绑定投影](20261211-streaming-binding-history-projection.md) D1–D4 | 继承，不变 | 流式白名单（`Meta`/`AgentSwitched`/`Gap`）与 `last.agent_ref == switch.from` 链校验直接覆盖 `from == to`；D4「进程内缓存只存历史文件解析结果、当前绑定与 `live` 段每次从 `sessions` 行读取」保持不变，继续兜底崩溃窗口与升级前遗留会话 |
-| [原生会话浏览器根决策](../native-session/0-read-only-native-session-browser.md) D5 | 继承，不变 | 归属投影继续单向只读消费当前绑定与历史段；本决策补齐同 Agent 重建轮换出的旧 ID，使单次重建、连续重建、重建后跨 Agent 切换后的全部旧 ID 均判为 `origin: "ora"` |
+| [原生会话浏览器根决策](../native-session/0-read-only-native-session-browser.md) D5 | 继承，不变 | 归属投影继续单向只读消费当前绑定与历史段；本决策补齐同 Agent 重建轮换出的旧 ID 并纳入 D5 归属事实，沿用 D5 现有前提与优先级（已由登记绑定证明的判 `origin: "ora"`，未登记绑定按 `nativeSessionId` 收窄阻止恢复并对未由其他登记绑定证明的标 `origin: "unknown"`） |
 | [共享 Agent Runtime 根决策](../../../../node/agent-runtime/0-shared-agent-runtime-crate-hosted-by-node.md)（JSONL 格式兼容边界） | 继承，不变 | `SCHEMA_VERSION` 保持 `2`，不新增 `HistoryRecord` 变体，不改写本地文件布局 |
 
 术语见[共享词汇表](../../../../../domain/glossary.md#agent-conversation)。
@@ -66,19 +66,21 @@ status: approved
 当 `ora-history` 的 `render_handoff` / `collect_turns` 构造交接转写文本时，同 Agent 重建与跨 Agent 切换必须给出不同表述，覆盖两处：
 
 1. **回合内注释**（`collect_turns` 遇到 `AgentSwitched`）：`from == to` 时**不得**生成「对话从 Agent X 切换到 Agent X（`The conversation moved from X to X at this point.`）」这类误导性注释；应改为准确说明同一 Agent 在此处重建了 provider 会话（或省略跨 Agent 切换提示），使后续接收转写的 Agent 不会误解会话归属。跨 Agent 切换（`from != to`）仍保持原有切换提示。
-2. **转写前言**（`render_handoff` 开头）：现状无条件写「`This conversation was previously handled by a different coding agent`」，并按 `previous_agent`（最近一条 `AgentSwitched.from`，否则 `Meta.agent_ref`）附上产出方。同 Agent 重建时接收方与产出方是同一个 Agent，**不得**声称对话由「另一个不同的 coding agent」处理；应改为按同一 Agent 重建表述（例如说明 provider 会话被重建、下面是同一 Agent 早前会话的记录），跨 Agent 切换（`from != to`）仍保留原有前言。
-   - **历史中还没有重建记录的情况**：首次同 Agent 重建时，转写在本次 `AgentSwitched { from == to }` 写入之前渲染（重建 prompt 按提交前的 `durable_bytes` 截止读取历史），历史里没有任何重建记录可供识别。因此前言的正确性不能只靠历史里已有的 `from == to` 记录推断：渲染侧必须知道接收方 `agent_ref`（或本次交接是否为同 Agent 重建），仅凭历史记录无法区分「首次同 Agent 重建」与「跨 Agent 切换」。
+2. **转写前言**（`render_handoff` 开头）：现状无条件写「`This conversation was previously handled by a different coding agent`」，并按 `previous_agent`（最近一条 `AgentSwitched.from`，否则 `Meta.agent_ref`）附上产出方。区分两类交接：
+   - **普通跨 Agent 切换与 D1.3 `Recorded` 路径**：跨 Agent 切换（`from != to`）仍保留原有跨 Agent 前言；特别是 D1.3 的组合路径（会话先从 A 切到 B，交付前重启，再触发同 Agent 重建 B→B），未结清的交接欠账仍来自跨 Agent 切换、转写记录的是 A 的工作，B→B 只说明本次 provider 会话被重建，**这条路径仍保留跨 Agent 的前言**，不得把 A 的工作归给接收方 B。
+   - **非跨 Agent 欠账的同 Agent 重建**（例如首次或后续 `Ephemeral` 重建、陈旧 `session/load` 重试重建，或 D1.4 未配对 `AgentSwitched { from == to }` 崩溃重启恢复）：**不得**声称对话由「另一个不同的 coding agent（`previously handled by a different coding agent`）」处理，也**不得**把整份转写归给接收方（早期已结清的跨 Agent 回合可能仍在同一份转写里）；前言只说明当前 provider 会话已重建、下面是此前的对话记录。
+   - **历史中还没有本次重建记录的情况**：同 Agent 重建的转写在本次 `AgentSwitched { from == to }` 写入之前渲染（重建 prompt 按提交前的 `durable_bytes` 截止读取历史），历史里还没有本次重建记录（且历史中也可能留有更早之前已结清的跨 Agent `AgentSwitched`）。因此前言选择不能仅凭历史中的 `AgentSwitched` 或其 `from` 与接收方是否相同来推断：渲染侧必须由调用方明确告知本次交付属于同 Agent 重建还是跨 Agent 交接（未结清的跨 Agent `Recorded` 欠账走跨 Agent 前言，其余同 Agent 重建走重建前言）。
 
-为什么：交接转写会直接作为上下文喂给后续 Agent；同 Agent 重建时「moved from X to X」与「previously handled by a different coding agent」都是错误事实，只修回合内注释仍会让接收方读到错误前言（`actor_prompt.rs` 结算交接处的注释也把「前言声明工作属于另一个 Agent」当作不重复注入的理由）。
+为什么：交接转写会直接作为上下文喂给后续 Agent；同 Agent 重建时「moved from X to X」与「previously handled by a different coding agent」都是错误事实，而若在重建前言里笼统把整份转写归给接收方，又会在 D1.3（A 切到 B 后交付前重启再重建 B→B）或历史含更早跨 Agent 切换时把别人的工作错归给当前 Agent；只修回合内注释仍会让接收方读到错误前言（`actor_prompt.rs` 结算交接处的注释也把「前言声明工作属于另一个 Agent」当作不重复注入的理由）。
 
 ## 不变量
 
-1. 同 Agent 重建仅在 `update_session_binding` 持久化成功后才向 JSONL 追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`；数据库更新失败时两者均不写入。
-2. 单次同 Agent 重建、连续两次及以上同 Agent 重建、同 Agent 重建后再跨 Agent 切换三种路径下，诊断面板均展示完整的有序绑定段；原生会话浏览器对每个被替换的旧 `agent_session_id` 与当前绑定的归属判定按[原生会话浏览器根决策](../native-session/0-read-only-native-session-browser.md) D5 的前提执行：仅当该 `agent_ref` 已登记映射到对应 harness、且 id 等价前提经核验成立时判为 `origin: "ora"` 并拒绝恢复命令；未登记 `agent_ref` 的绑定按 D5「按 id 收窄的失败关闭」把对应原生会话标为 `origin: "unknown"` 并同样拒绝恢复命令，不因补写历史而放行。
+1. 同 Agent 重建仅在首条结算交接的 prompt（`settles_handoff == true`）被接受且 `update_session_binding` 持久化成功后才向 JSONL 追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`；重建所需的历史读取失败时，本条 prompt 不结算交接，SQLite 仍指向旧绑定，JSONL 不追加本次重建的 `AgentSwitched` 与 `HandoffDelivered`；数据库更新失败时两者亦不写入。
+2. 单次同 Agent 重建、连续两次及以上同 Agent 重建、同 Agent 重建后再跨 Agent 切换三种路径下，诊断面板均展示完整的有序绑定段；原生会话浏览器继续按[原生会话浏览器根决策](../native-session/0-read-only-native-session-browser.md) D5 的前提与现有优先级判定归属：已由登记映射到同一 harness 且核验过 id 等价前提的绑定证明的原生会话（含每个被替换的旧绑定与当前绑定）判为 `origin: "ora"` 并拒绝恢复命令；未登记 `agent_ref` 的绑定按 D5「按 id 收窄的失败关闭」只阻止 `nativeSessionId` 等于其 `agent_session_id` 的原生会话（任一 harness）生成恢复命令，其中没有别的已登记绑定证明归属为 `ora` 的标为 `origin: "unknown"`，已由其他登记绑定证明为 `ora` 的会话仍保持 `origin: "ora"`，均不因补写历史而放行。
 3. 跨 Agent 切换后未发 prompt 即重启再触发同 Agent 重建时，JSONL 写入 `AgentSwitched { from == to }` 后紧跟恰好一条 `HandoffDelivered`，既不留下无前驱绑定段的悬空 `HandoffDelivered`，也不重复写入两条 `HandoffDelivered`。
 4. `AgentSwitched` 与 `HandoffDelivered` 之间发生崩溃或第二行写失败时，重启后 `binding_needs_handoff` 返回 `true`，下一次 prompt 安全多注入一次转写而不漏交历史上下文。
 5. `SCHEMA_VERSION` 保持 `2`，不新增 `HistoryRecord` 变体，不改写既有 JSONL，不追补升级前已丢失的旧绑定；升级前已发生未记录重建的历史在升级后继续重建仍保持 `Readable`。
-6. `render_handoff` 在同 Agent 重建时不得声称对话由另一个不同的 Agent 处理：回合内注释不输出「从同一 Agent 切换到同一 Agent」，转写前言也不写「`previously handled by a different coding agent`」；该要求覆盖历史中还没有任何重建记录的首次同 Agent 重建（转写在本次 `AgentSwitched { from == to }` 写入之前渲染）。跨 Agent 切换（`from != to`）仍保留原有前言与切换提示。
+6. `render_handoff` 在非跨 Agent 欠账的同 Agent 重建时不得声称对话由另一个不同的 Agent 处理：回合内注释不输出「从同一 Agent 切换到同一 Agent」，转写前言只说明当前 provider 会话已重建、下面是此前的对话记录，既不写「`previously handled by a different coding agent`」，也不把整份转写归给接收方；该要求覆盖历史中已有重建记录、历史中还没有本次重建记录（转写在本次 `AgentSwitched { from == to }` 写入之前渲染）以及 D1.4 未配对 `AgentSwitched { from == to }` 崩溃重启恢复。跨 Agent 切换（`from != to`）以及 D1.3 组合路径（A 切到 B、交付前重启、重建 B→B，转写记录的是 A 的工作）仍保留跨 Agent 前言（`from != to` 回合内仍保留切换提示）。
 
 ## 为什么不是这些替代方案
 
