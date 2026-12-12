@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: approved
 ---
 
 # Skill 包读不了时可用性为 Unknown，Unavailable 只表示已确认缺失或失效
 
 包目录或 `SKILL.md` 因 I/O 无法判定时，Catalog 行的 availability 改为新的 `Unknown`；`Unavailable` 收窄为“已确认缺失或失效”。`unknown` 行不进入恢复流程，同名新建、导入、更新在写操作入口报错，用户显式删除不受限。本 ADR 修改 [Skill 插件：以静态多 Skill 包动态提供 Catalog Skill](0-static-skill-package.md) 的 D6，并决定 [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) 留下的“包目录不可读的细粒度区分”。
 
-当前 `status: proposed`，等待评审。实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），本 ADR 的 specs PR 合并后该 PR 才合并。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。
+实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），本 ADR 的 specs PR 合并后该 PR 才合并。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。
 
 ## 背景
 
@@ -109,7 +109,7 @@ status: proposed
 
 ## 落地顺序
 
-1. **ADR 评审**：本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例。
+1. **ADR 评审**：本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例（与本 ADR 同一次变更）。
 2. **desktop 实现**：desktop#932 在本 ADR 的 specs PR 合并后合并。
 3. **落地同步**：desktop#932 合并后把本 ADR 改为 `implemented`，按最终实现同步正文，并把 `test-cases/desktop/core/agent/session/skill/catalog-delivery.md` 中包目录不可读一行的证据补齐。
 
