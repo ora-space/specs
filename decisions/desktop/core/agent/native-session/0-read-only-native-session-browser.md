@@ -4,7 +4,7 @@ status: implemented
 
 # Desktop 以独立只读边界浏览本机多 Agent 原生会话
 
-> 历史决策：D5 中「沿用会话域已有的每份历史 8 MiB 读取上限」已由[长历史流式绑定投影](../session/20261211-streaming-binding-history-projection.md)（`approved`，待实现）修改：归属投影改用流式逐行投影（1 MiB 单行缓冲、8 MiB 匹配绑定记录总量、1 GiB 异常文件保护上限）及进程内 `(path, len, mtime)` 只读缓存，单个超过 8 MiB 对话正文的历史不再触发全局失败关闭。D1–D4、D6 与其余失败关闭规则不变。
+> 历史决策：D5 中「沿用会话域已有的每份历史 8 MiB 读取上限」已由[长历史流式绑定投影](../session/20261211-streaming-binding-history-projection.md)（`implemented`）修改：归属投影改用流式逐行投影（1 MiB 单行缓冲、8 MiB 匹配绑定记录总量、1 GiB 异常文件保护上限，超长行以常量内存语法校验后才跳过）及进程内 `(path, len, mtime)` 只读缓存，单个超过 8 MiB 对话正文的历史不再触发全局失败关闭。D1–D4、D6 与其余失败关闭规则不变。
 
 Desktop 在不修改外部文件、不启动外部 Agent 进程、不收编为 Ora 会话的前提下，直接只读扫描本机已安装的
 AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对话阅读与「复制原 Agent CLI 继续会话命令」能力。
