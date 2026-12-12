@@ -59,16 +59,16 @@
 
 ## Incomplete or unknown attribution projections fail closed
 
-- 风险：绑定历史读到 8 MiB 上限返回 `Incomplete` 时，「读取成功但没匹配」把 Ora 自建会话标成 external 并放行恢复命令；未登记 `agent_ref` 的绑定可能对应未登记插件写进首批存储的原生会话，同样不得放行；但失败关闭不得扩大到与未登记绑定无 id 碰撞的会话。
-- 前置状态：情形一：某 Ora 会话的旧绑定只存在于绑定历史 8 MiB 截断位置之后，当前绑定已变更，原生会话 id 等于该旧绑定；情形二：绑定历史含一条未登记 `agent_ref` 的绑定，原生会话 U 的 id 等于其 `agent_session_id`，另一原生会话 T 的 id 不等于任何未登记绑定的 id；两种情形下其余归属事实均可读。
+- 风险：绑定历史投影不完整（历史缺失、为空、损坏，或触发会话域现行三层上限）返回 `Incomplete` 时，「读取成功但没匹配」把 Ora 自建会话标成 external 并放行恢复命令；未登记 `agent_ref` 的绑定可能对应未登记插件写进首批存储的原生会话，同样不得放行；但失败关闭不得扩大到与未登记绑定无 id 碰撞的会话。
+- 前置状态：情形一：某 Ora 会话的旧绑定只存在于绑定历史可核验范围之后（现行实现中为匹配绑定记录总量超过 8 MiB 或文件超过 1 GiB 异常保护上限；改动前为 8 MiB 文件前缀截断），当前绑定已变更，原生会话 id 等于该旧绑定；情形二：绑定历史含一条未登记 `agent_ref` 的绑定，原生会话 U 的 id 等于其 `agent_session_id`，另一原生会话 T 的 id 不等于任何未登记绑定的 id；两种情形下其余归属事实均可读。
 - 触发：列表查询，并对情形一中的会话、情形二中的 U 与 T 分别请求生成恢复命令（含绕过前端直接调用后端）。
 - 必须成立：情形一（`Incomplete`）：未匹配会话不得标 `origin: "external"`（标 `origin: "unknown"`，前端不渲染复制入口），恢复命令生成一律拒绝，直到归属可核验；情形二（未登记 `agent_ref`）：仅 U 标 `origin: "unknown"` 并被拒绝恢复命令，同一环境的 T 仍标 `origin: "external"` 并正常生成恢复命令；该 `agent_ref` 核验登记后按登记结果处理。
-- 禁止结果：把「成功读取但没匹配」当作已证明不属于 Ora；截断时放行生成；把未知归属会话标成 external；一条未登记绑定使整个环境所有会话的恢复命令被拒绝。
+- 禁止结果：把「成功读取但没匹配」当作已证明不属于 Ora；投影不完整时放行生成；把未知归属会话标成 external；一条未登记绑定使整个环境所有会话的恢复命令被拒绝。
 - 决策依据：根决策 D5「失败关闭（投影失败或不完整）」与「失败关闭（未登记 `agent_ref`，按 id 收窄）」，不变量 7。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 旧绑定只存在于截断位置之后的夹具断言 origin 为 unknown 且后端整体拒绝恢复命令；未登记 `agent_ref` 夹具断言碰撞 id 的会话 U 为 unknown 且被拒绝、同环境不碰撞的会话 T 正常放行；两种情形各断言归属可核验的对照不受影响。 | Partial | [truncated_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1359) 断言旧 id 对应的会话在 8 MiB 截断后标 `unknown` 且恢复命令被拒。[empty_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1461) 断言空历史下当前绑定仍标 `ora`，旧 id 与无关外部会话均标 `unknown` 且恢复命令被拒。[unregistered_agent_ref_blocks_only_matching_ids](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1304) 断言 U 标 `unknown` 且恢复命令拒绝（`HostUnavailable`）、T 标 `external` 且正常生成命令。[前端归属未确认指引](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L533) 断言 `unknown` 行无复制入口并显示指引。缺口：8 MiB 截断夹具缺少当前绑定仍标 `ora` 和无关外部会话同样被拒的对照，由 circus#1736「测试缺口」承接。 |
+| 旧绑定只存在于可核验范围之后的夹具断言 origin 为 unknown 且后端整体拒绝恢复命令；未登记 `agent_ref` 夹具断言碰撞 id 的会话 U 为 unknown 且被拒绝、同环境不碰撞的会话 T 正常放行；两种情形各断言归属可核验的对照不受影响。 | Partial | [truncated_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1359) 断言旧 id 对应的会话在历史投影不完整后标 `unknown` 且恢复命令被拒（该夹具在改动前触发 8 MiB 文件前缀截断，现行实现中触发的是匹配绑定记录总量上限）。[empty_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1461) 断言空历史下当前绑定仍标 `ora`，旧 id 与无关外部会话均标 `unknown` 且恢复命令被拒。[unregistered_agent_ref_blocks_only_matching_ids](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1304) 断言 U 标 `unknown` 且恢复命令拒绝（`HostUnavailable`）、T 标 `external` 且正常生成命令。[前端归属未确认指引](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L533) 断言 `unknown` 行无复制入口并显示指引。缺口：无关外部会话在上限触发时同样被拒的对照已由[长历史流式绑定投影核心用例](../session/streaming-binding-history-projection.md)（desktop `b00c8d79d8a77cd6941f4f748572e9a92f150f11`）直接覆盖；当前绑定仍标 `ora` 的列表对照仍缺，由 circus#1736「测试缺口」承接。 |
 
 ## Resume commands are never issued for Ora-owned or unverifiable sessions
 
