@@ -1,7 +1,7 @@
 # 长历史流式绑定投影核心用例
 
-本文件依据[长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`approved`）维护验证义务。
-桌面实现由 [circus#1735](https://github.com/ora-space/circus/issues/1735) 运行 2 承接，合并后于运行 3 回填固定提交的直接证据，并同步更新 `identity-bindings-and-diagnostics.md` 与 `native-session/read-only-native-session-browser.md` 中涉及旧 8 MiB 文件前缀截断的证据描述。
+本文件依据[长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`implemented`）维护验证义务。
+桌面实现由 [circus#1735](https://github.com/ora-space/circus/issues/1735) 运行 2 交付（[desktop#930](https://github.com/ora-space/desktop/pull/930)），下列证据固定在该 PR 的 head `b00c8d79d8a77cd6941f4f748572e9a92f150f11`；运行 3 按最终实现回填直接证据。
 
 ## Long history over 8 MiB streams bindings without blocking unrelated native resumes
 
@@ -14,47 +14,64 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| > 8 MiB 历史（含 > 1 MiB 单条 `Update` 行及 8 MiB 之后的 `AgentSwitched`）断言诊断查询 `Readable`、旧/当前绑定均标 `ora` 且拒生成命令、无关外部会话标 `external` 并正常生成恢复命令。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
-| 使用同一长历史夹具观测读取缓冲峰值，断言单行缓冲不超过 1 MiB，且跳过超长 `Update` 时不会积攒整行或整文件正文。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
+| > 8 MiB 历史（含 > 1 MiB 单条 `Update` 行及 8 MiB 之后的 `AgentSwitched`）断言诊断查询 `Readable`、旧/当前绑定均标 `ora` 且拒生成命令、无关外部会话标 `external` 并正常生成恢复命令。 | Covered | [long_history_over_8_mib_streams_bindings_and_keeps_unrelated_native_resumes_working](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L79)：夹具为 `Meta`、单条 > 1 MiB 的 `Update`、130 条 64 KiB `Update`（总长 > 9 MiB）与 8 MiB 偏移之后的 `AgentSwitched`；断言诊断查询 `Readable` 且返回 `history:0`（旧 id，非当前）与 `history:3`（当前 id）、`fileLimitExceeded` 缺省；列表中旧 id 与当前 id 均标 `ora`、无关外部会话标 `external`；两个 Ora id 的恢复命令被拒（`InvalidRequest`）、外部会话正常生成命令；查询后历史文件长度不变。 |
+| 使用同一长历史夹具观测读取缓冲峰值，断言单行缓冲不超过 1 MiB，且跳过超长 `Update` 时不会积攒整行或整文件正文。 | Covered | 同一测试断言 [单行缓冲高水位 == 1 MiB 且累计扫描字节 == 文件长度](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L167)；[oversized_tail_validation_is_linear_and_reports_bounded_validator_memory](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L85) 用单条 4 MiB `Update` 断言同样两条高水位，并断言校验器峰值上界不超过声明上界；[oversized_validator_caps_nesting_and_top_level_tokens_in_constant_memory](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L129) 断言未超限的 100 层嵌套与 60 KiB 顶层字符串保持 `Readable` 且峰值如实反映被缓冲的 token。 |
 
 ## Same-seq tool updates stay readable while binding seq conflicts still fail closed
 
-- 风险：正常工具调用在落盘后以同一 `seq` 追加 `Update` 更新时被误判为 `Incomplete`，导致健康会话拖垮全机恢复命令；放宽 `Update` 同 `seq` 校验时又可能弱化对 `Meta`/`AgentSwitched`/`Gap` 冲突或损坏行的失败关闭保护。
-- 前置状态：情形一：健康 Ora 会话历史含 `Meta` 与两条共享同一 `seq`、内容不同的合法 `Update` 行（模拟已落盘工具调用更新）；情形二：历史含两条共享同一 `seq`、内容不同的 `AgentSwitched` 行；情形三：历史含 `Gap` 行、无法识别顶层 `type` 的损坏行，或缺少末尾 `\n` 的截断尾行。
+- 风险：正常工具调用在落盘后以同一 `seq` 追加 `Update` 更新时被误判为 `Incomplete`，导致健康会话拖垮全机恢复命令；放宽 `Update` 同 `seq` 校验时又可能弱化对 `Meta`/`AgentSwitched`/`Gap` 冲突或损坏行的失败关闭保护；正文记录与绑定/缺口记录共享 `seq` 时，历史读取端按「保留最后一条」会用正文记录盖掉切换记录或 `Meta`，把本属 Ora 的原生会话当成外部会话放行。
+- 前置状态：情形一：健康 Ora 会话历史含 `Meta` 与两条共享同一 `seq`、内容不同的合法 `Update` 行（模拟已落盘工具调用更新）；情形二：历史含两条共享同一 `seq`、内容不同的 `AgentSwitched` 行；情形三：历史含 `Gap` 行、无法识别顶层 `type` 的损坏行（含位置数组形式的行与含无效 UTF-8 的行），或缺少末尾 `\n` 的截断尾行；情形四：正文记录（含超长 `Update`）与 `Meta` 或 `AgentSwitched` 共享同一 `seq`，正文记录分别出现在绑定/缺口记录之前与之后。
 - 触发：分别执行会话诊断绑定查询与原生会话归属投影/恢复命令请求。
-- 必须成立：情形一判定为 `Readable`，所有绑定段完整，无关外部原生会话恢复命令正常放行；情形二与情形三一律判定为 `Incomplete`，保留可验证前缀与当前 `live` 段，原生会话恢复命令失败关闭。
-- 禁止结果：把合法 `Update` 同 `seq` 更新判为冲突或 `Incomplete`；忽略 `Meta`/`AgentSwitched`/`Gap` 的同 `seq` 冲突、显式 `Gap`、无识别类型的损坏行或未换行尾行而宣称 `Readable`。
+- 必须成立：情形一判定为 `Readable`，所有绑定段完整，无关外部原生会话恢复命令正常放行；情形二、情形三与情形四一律判定为 `Incomplete`，保留可验证前缀与当前 `live` 段，原生会话恢复命令失败关闭。
+- 禁止结果：把合法 `Update` 同 `seq` 更新判为冲突或 `Incomplete`；忽略 `Meta`/`AgentSwitched`/`Gap` 的同 `seq` 冲突、跨类型同 `seq` 冲突、显式 `Gap`、无识别类型的损坏行或未换行尾行而宣称 `Readable`。
 - 决策依据：长历史流式绑定投影 D3，不变量 3、5。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 含正常工具调用同 `seq` `Update` 更新的历史断言诊断与归属投影均 `Readable` 且不阻塞外部恢复命令；绑定/缺口同 `seq` 冲突、`Gap`、无法识别类型的损坏行与未换行尾行各断言 `Incomplete` 并失败关闭。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
+| 含正常工具调用同 `seq` `Update` 更新的历史断言诊断与归属投影均 `Readable` 且不阻塞外部恢复命令；绑定/缺口同 `seq` 冲突、`Gap`、无法识别类型的损坏行与未换行尾行各断言 `Incomplete` 并失败关闭。 | Covered | [same_seq_tool_updates_stay_readable_while_binding_conflicts_and_corrupt_lines_fail_closed](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L250)：两条同 `seq` 内容不同的 `Update` 判 `Readable` 且外部会话恢复命令正常；随后逐个写入未知顶层类型、未换行尾行、绑定与绑定同 `seq` 冲突，均断言 `Incomplete` 且外部会话恢复命令 `HostUnavailable`。[array_lines_and_invalid_utf8_fail_closed](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L208)：短行与超长行的位置数组、被跳过字符串中的无效 UTF-8 均 `Incomplete` 且恢复命令失败关闭；短行分类前的 UTF-8 与 `{` 开头校验见 [classify_complete_line](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings/scan.rs#L485)。 |
+| 跨类型同 `seq`（正文记录与绑定/缺口记录共享 `seq`，两个方向）断言 `Incomplete` 并失败关闭；记住正文 `seq` 的区间集溢出后同样失败关闭。 | Covered | 同一测试断言 `Update` 与 `Meta` 同 `seq`（正文在前与在后）、`Update` 与 `AgentSwitched` 同 `seq`（两种顺序）以及注入 512 B 单行上限后的超长 `Update` 与 `AgentSwitched` 同 `seq`，均 `Incomplete` 且恢复命令 `HostUnavailable`。[seq_range_set_overflow_fails_closed_for_later_binding_records](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L356)：65,537 个不相交 `seq` 的正文记录使区间集溢出后，后续 `AgentSwitched` 判 `Incomplete` 且恢复命令失败关闭；[seq_range_set_fails_closed_for_every_seq_once_fragmented_past_the_cap](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings/scan.rs#L544) 与 [seq_range_set_merges_adjacent_intervals_and_deduplicates](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings/scan.rs#L530) 断言区间合并与溢出后任意 `seq` 一律判冲突。 |
 
 ## Binding budget, single-line cap, and 1 GiB protection limit fail closed with diagnostic identity
 
 - 风险：异常膨胀的绑定记录、超长非法/绑定行或超过 1 GiB 的异常历史文件导致内存或磁盘扫描无界；或只做一次元数据预检、扫描期间文件继续增长越过 1 GiB 预算而未被计入；或触发 1 GiB 保护上限失败关闭后，诊断面板未指明是哪一个会话与哪一个历史文件，或错误泄露宿主绝对路径。
 - 前置状态：情形一：匹配到的 `Meta`/`AgentSwitched`/`Gap` 原始字节总量超过 8 MiB；情形二：单行超过 1 MiB 缓冲上限，且分别为超长 `AgentSwitched` 行、缺少结尾 `\n` 的超长行、前缀无法识别为已知非绑定类型的超长行；情形三：历史文件大小超过 1 GiB 异常文件保护上限（可经可注入上限或稀疏/元数据夹具触发）；情形四：元数据预检时文件未超限，扫描期间继续追加越过 1 GiB 字节预算。
 - 触发：分别执行会话诊断绑定查询、渲染会话诊断面板与执行原生会话归属投影/恢复命令请求。
-- 必须成立：四种情形一律返回 `Incomplete`（保留已验证前缀与当前 `live` 段）且原生会话恢复命令整体失败关闭；情形四在扫描到达字节预算时立即停止，预检通过不构成放行依据；情形三在 `SessionBindings::Available` 中携带结构化超限诊断信息，诊断面板显式写明受影响的 Ora 会话 id 与受控相对历史文件名（`<shard1>/<shard2>/<session_id>.jsonl`），且响应、界面与日志均不含宿主绝对路径、原始 JSONL 或敏感内容。
+- 必须成立：四种情形一律返回 `Incomplete`（保留已验证前缀与当前 `live` 段）且原生会话恢复命令整体失败关闭；情形四在扫描到达字节预算时立即停止，预检通过不构成放行依据；情形三与情形四在 `SessionBindings::Available` 中携带结构化超限诊断信息，诊断面板显式写明受影响的 Ora 会话 id 与受控相对历史文件名（`<shard1>/<shard2>/<session_id>.jsonl`），且响应、界面与日志均不含宿主绝对路径、原始 JSONL 或敏感内容。
 - 禁止结果：超过 1 MiB 单行缓冲时扩容整行分配；超过 8 MiB 匹配绑定总量或 1 GiB 异常保护上限仍继续放行外部恢复命令；只靠元数据预检判定上限而不累计扫描字节（含丢弃的正文）；诊断响应或界面泄露宿主绝对路径；触发 1 GiB 保护上限时只给泛化文案而不指明具体会话与文件。
 - 决策依据：长历史流式绑定投影 D2，不变量 2、3、4。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 8 MiB 匹配绑定总量超限、三类超 1 MiB 单行异常、1 GiB 异常文件保护上限各自断言 `Incomplete` 与恢复命令失败关闭；1 GiB 超限断言诊断查询与前端面板显式展示 Ora 会话 id 与受控相对历史文件名，且不泄露宿主绝对路径或原始内容。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
-| 预检通过、扫描期间文件增长越过 1 GiB 字节预算（丢弃的正文字节计入预算）时，断言扫描立即停止并 `Incomplete`、恢复命令失败关闭。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
+| 8 MiB 匹配绑定总量超限、三类超 1 MiB 单行异常、1 GiB 异常文件保护上限各自断言 `Incomplete` 与恢复命令失败关闭；1 GiB 超限断言诊断查询与前端面板显式展示 Ora 会话 id 与受控相对历史文件名，且不泄露宿主绝对路径或原始内容。 | Covered | [streaming_limits_fail_closed_and_report_controlled_relative_file_for_abnormal_files](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L457)：断言生产上限为 1 MiB / 8 MiB / 1 GiB；可证明为非绑定且以 `\n` 结束的超长 `Update` 保持 `Readable` 且外部恢复命令正常；超长 `AgentSwitched`、无结尾 `\n` 的超长行、前缀无法识别类型的超长行均 `Incomplete` 且恢复命令 `HostUnavailable`；注入 320 B 匹配上限时 `Incomplete` 且无 `fileLimitExceeded`、恢复命令失败关闭；注入 256 B 文件上限时 `Incomplete`、`fileLimitExceeded` 为 `{ historyFile: "se/ss/session-1.jsonl", maxBytes: 256 }`、[序列化响应不含宿主绝对路径](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L703)、恢复命令失败关闭，归属投影的 `oversized_files` 记录同一受控相对文件名。[前端面板测试](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/packages/app-shell/src/features/chat/session-information.test.tsx#L385)：`fileLimitExceeded` 存在时中英双语提示同时给出 `ora-session-alpha`、`9f/2c/history-shard-file.jsonl` 与 `1 GiB`，并保留 `live` 段。 |
+| 预检通过、扫描期间文件增长越过 1 GiB 字节预算（丢弃的正文字节计入预算）时，断言扫描立即停止并 `Incomplete`、恢复命令失败关闭。 | Covered | [exact_budget_boundary_scan_time_growth_counting_probe_and_warning_log](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_edge_tests.rs#L103)：`len == max_file_bytes` 时 `Readable`、累计扫描字节等于文件长度、外部恢复命令正常；少 1 字节时 `Incomplete` 并带受控相对文件名；预检通过后向已打开句柄追加 40 条被丢弃的 `Update` 行（预算 2048 B）时扫描在预算处停止、`Incomplete` 且带诊断；64 KiB 计数探针流在 2048 B 预算下[底层读取不超过 `budget + 1`](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_edge_tests.rs#L300)、诊断响应不含宿主绝对路径；归属投影的 `ora_warn!` 日志含 `session_id`、`history_file`、`max_bytes` 且不含宿主绝对路径、provider session id 与原始 JSONL，外部会话标 `unknown` 且恢复命令 `HostUnavailable`。 |
 
 ## In-process projection cache reuses unchanged histories and invalidates on change or removal
 
 - 风险：每次原生会话列表或恢复命令请求都全量重扫全库历史造成延迟放大；反之若缓存失效不严，新增切换记录后命中旧缓存会漏标 Ora 自建会话，或历史文件缺失/不可读后仍返回旧缓存的 `Readable` 破坏失败关闭；撤销读权限不改变 `len` 与 `mtime`（`metadata` 仍成功），只靠 `stat` 命中会把本应失败关闭的恢复命令放行；把当前绑定或 `live` 段缓存下来会被同 Agent 重建后的会话行遮蔽。
 - 前置状态：多个可见 Ora 会话各自拥有可读历史 JSONL；按序执行：① 连续两次归属投影（文件未变）；② 向其中一份历史追加新 `AgentSwitched`（文件 `len` 与/或 `mtime` 变化）；③ 删除某份历史；④ 撤销某份已缓存历史的读权限（`len` 与 `mtime` 不变、`metadata` 仍成功、只读打开失败）；⑤ 同 Agent 重建只更新 `sessions` 当前行、历史文件不变；⑥ 软删除某个 Ora 会话。
 - 触发：每步执行原生会话归属投影（列表查询与恢复命令校验）。
-- 必须成立：步骤 ① 命中进程内 `(path, len, mtime)` 缓存（命中前已完成 `metadata` 与只读打开验证），不再重读未变更文件内容；步骤 ② 立即失效重扫，新切换出的绑定 id 标为 `origin: "ora"` 且拒绝恢复命令；步骤 ③ 与 ④ 不得回退旧缓存，直接失败关闭（`complete = false`）并清除旧缓存项；步骤 ⑤ 当前绑定与 `live` 段来自 `sessions` 行，重建后的新 id 标为 `origin: "ora"` 且不被缓存里的历史绑定遮蔽；步骤 ⑥ 回收已删除会话的缓存项；全程不在磁盘写入任何缓存文件。
+- 必须成立：步骤 ① 命中进程内 `(path, len, mtime)` 缓存（命中前已完成只读打开与句柄 `metadata` 验证），不再重读未变更文件内容；步骤 ② 立即失效重扫，新切换出的绑定 id 标为 `origin: "ora"` 且拒绝恢复命令；步骤 ③ 与 ④ 不得回退旧缓存，直接失败关闭（`complete = false`）并清除旧缓存项；步骤 ⑤ 当前绑定与 `live` 段来自 `sessions` 行，重建后的新 id 标为 `origin: "ora"` 且不被缓存里的历史绑定遮蔽；步骤 ⑥ 回收已删除会话的缓存项；全程不在磁盘写入任何缓存文件。
 - 禁止结果：文件追加后仍命中旧缓存漏标新绑定；文件删除或不可读（含 `metadata` 成功但只读打开失败）后返回缓存的 `Readable`；把当前绑定或 `live` 段存进缓存导致同 Agent 重建后的新 id 被旧值遮蔽；将缓存落盘到外部存储或会话目录；长期保留已删除会话的缓存项。
 - 决策依据：长历史流式绑定投影 D4，不变量 6。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 断言未变更文件复用进程内缓存、追加新绑定立即失效重扫并标 `ora`、文件删除/不可读立即失败关闭不吃旧缓存、软删除会话回收缓存项，且全程无磁盘缓存文件写入。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
-| `metadata` 成功、只读打开失败（撤销读权限，`len` 与 `mtime` 不变）时断言不复用旧缓存、归属投影失败关闭并清除该路径缓存项。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
-| 同 Agent 重建只改 `sessions` 行、历史文件不变时，断言当前绑定与 `live` 段每次从会话行读取，重建后的新 id 标 `ora` 且不被缓存遮蔽。 | Missing | 待 circus#1735 运行 2 实现后于运行 3 回填直接证据。 |
+| 断言未变更文件复用进程内缓存、追加新绑定立即失效重扫并标 `ora`、文件删除/不可读立即失败关闭不吃旧缓存、软删除会话回收缓存项，且全程无磁盘缓存文件写入。 | Covered | [in_process_projection_cache_verifies_open_reads_live_row_and_prunes_deleted_sessions](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_edge_tests.rs#L396)：第二次投影扫描计数不增（命中缓存）；追加 `AgentSwitched` 后只重扫该会话且新 id 进入归属对；删除历史文件后立即 `complete = false` 并驱逐该项；软删除会话后回收其缓存项；`sessions/` 目录下除两份历史文件外无任何缓存文件。命中前先只读打开并从同一句柄取 `metadata` 见 [project_session](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings.rs#L75)。 |
+| `metadata` 成功、只读打开失败（撤销读权限，`len` 与 `mtime` 不变）时断言不复用旧缓存、归属投影失败关闭并清除该路径缓存项。 | Covered | 同一测试配合 [DenyReadGuard](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_edge_tests.rs#L62)（Unix `chmod 000` / Windows `share_mode(0)`）：`metadata` 成功且 `(len, mtime)` 不变而只读打开失败时，缓存项被驱逐、投影 `complete = false`、已预热缓存的 `NativeSessions` 恢复命令 `HostUnavailable`；恢复可读后重新命中。 |
+| 同 Agent 重建只改 `sessions` 行、历史文件不变时，断言当前绑定与 `live` 段每次从会话行读取，重建后的新 id 标 `ora` 且不被缓存遮蔽。 | Covered | 同一测试：只更新 `sessions` 行而历史文件不变时扫描计数不增（缓存仍命中），重建后的新 id 标 `ora`、恢复命令被拒（`InvalidRequest`），诊断查询把它显示为当前 `live` 段并保留 `history:0` 旧段。 |
+
+## Oversized non-binding lines are validated in constant memory and linear time before they are skipped
+
+- 风险：超长行只凭已缓冲前缀判定类型时，部分写入的残行之后粘连的 `AgentSwitched`、`Gap` 会被一并跳过，使本应失败关闭的原生会话被判为外部会话并放行恢复命令；把整行交给解析器又会按行长度分配内存（长键、深层嵌套、长数字），或因逐字节读取配合整块换行查找退化成二次复杂度，使诊断面板每次打开都重扫。
+- 前置状态：Ora 会话 S1 的历史含 `Meta` 与一条超出单行缓冲上限的行，分别取：残行（部分写入）后粘连 `AgentSwitched`；闭合行后粘连 `AgentSwitched`；重复顶层 `type` 键；顶层对象之后仍有非 JSON 内容；`seq` 为浮点；`type` 无法在已缓冲前缀内证明；类型为 `agentSwitched` 的超长行；嵌套 300 层的数组；70 KiB 的顶层字符串、顶层键与 `at`；2000 位数字；被跳过字符串中的 `E0 80 AF` 与 `ED A0 80`；以及未超限对照（100 层嵌套、60 KiB 顶层字符串、深度 128、65,536 字节顶层字符串、1024 字节数字 token）。
+- 触发：对每种历史执行会话诊断绑定查询、原生会话归属投影与恢复命令请求，并读取扫描统计（单行缓冲高水位、累计扫描字节、校验器峰值上界、超长行尾换行查找工作量）。
+- 必须成立：所有异常行一律 `Incomplete` 且恢复命令失败关闭；未超限对照保持 `Readable`；单行缓冲高水位不超过 1 MiB；校验器峰值上界不超过由读取器上限推算的声明上界（最长被缓冲 token 加最深嵌套），且如实反映被缓冲的 token；超长行尾换行查找工作量与尾部长度同阶；校验器读取的尾部字节计入 1 GiB 预算，超长行尾跨过预算时停止并带受控相对文件名诊断，预算恰好覆盖整份历史时保持 `Readable`。
+- 禁止结果：只凭前缀跳过超长行而丢失粘连的绑定/缺口记录；为超长行按行长度分配内存或整行缓冲；超长行尾校验退化为二次复杂度；超长行校验读取的字节不计入预算；把位置数组或含无效 UTF-8 的行当作可跳过的正文行。
+- 决策依据：长历史流式绑定投影 D2、D3，不变量 2、3。
+
+| 验证义务 | 状态 | 代表性证据 |
+| --- | --- | --- |
+| 残行粘连、闭合行粘连、重复顶层键、顶层对象之后的非 JSON 内容、浮点 `seq`、前缀无法证明类型与超长绑定行一律 `Incomplete` 且恢复命令失败关闭；可证明为已知非绑定类型且整行合法的超长行保持 `Readable`。 | Covered | [streaming_limits_fail_closed_and_report_controlled_relative_file_for_abnormal_files](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_tests.rs#L457) 逐个写入上述异常行并断言 `Incomplete` 与恢复命令 `HostUnavailable`；[oversized_validator_tracks_escapes_when_measuring_strings_and_depth](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L411) 断言转义跟踪：正文含 `\"` 加 300 个 `[` 的合法 `Update` 保持 `Readable`，以 `\"` 开头的 70 KiB 顶层键仍 `Incomplete` 且恢复命令失败关闭。 |
+| 读取器强制的常量内存上限（嵌套深度 128、顶层字符串 64 KiB、数字 token 1024 字节、`at` 128 字节）只作用于超长行：超限 `Incomplete` 且恢复命令失败关闭，未超限保持 `Readable`，边界精确到声明值。 | Covered | [oversized_validator_caps_nesting_and_top_level_tokens_in_constant_memory](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L129)（300 层嵌套、70 KiB 顶层字符串/键/`at`、2000 位数字均失败关闭且峰值有界；100 层嵌套与 60 KiB 顶层字符串保持 `Readable` 且峰值不低于 60 KiB）；[oversized_validator_caps_are_exact_at_the_declared_boundaries](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L460)（深度 128/129、顶层字符串 65,536/65,537 字节、数字 1024/1025 字节）；上限常量与逐字节守卫见 [oversized.rs](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings/oversized.rs#L22)。 |
+| 超长行尾校验时间与行长度成线性，解析侧峰值上界与换行查找工作量可被观测。 | Covered | [oversized_tail_validation_is_linear_and_reports_bounded_validator_memory](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L85)：4 MiB 尾部的换行查找工作量不低于尾部长度且不超过其 2 倍、校验器峰值不超过 `64 KiB + 128`、单行缓冲高水位等于 1 MiB、累计扫描字节等于文件长度；查找切片与计数器绑定在同一个切片上，见 [OversizedLineReader::read](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/bindings/oversized.rs#L156)。 |
+| 校验器读取的尾部字节计入 1 GiB 预算：超长行尾跨过预算时停止并带结构化诊断，预算恰好覆盖整份历史时保持 `Readable`。 | Covered | [oversized_tail_crossing_budget_reports_diagnostic_and_validator_bytes_count_toward_budget](https://github.com/ora-space/desktop/blob/b00c8d79d8a77cd6941f4f748572e9a92f150f11/crates/backend/src/session/binding_streaming_validator_tests.rs#L262)：预检通过后追加超长行，扫描恰好停在预算处并返回受控相对文件名；总长恰好等于预算时 `Readable`，少 1 字节时在超长行之后的一行失败关闭且累计扫描字节停在超长行末尾。 |
