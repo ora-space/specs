@@ -75,6 +75,21 @@ _Avoid_: 与 Plugin Manifest、Release Manifest（插件的清单）混用
 安装数据（现为 `FIRST_INSTALL_SQL`，公开包为空）；只在本地交付，不上传 GitHub Release。“黄区”只指这类安装包的交付环境，
 不表示该环境能否访问某个公网地址。
 
+## Desktop Notification
+
+### Attention Fact（需要用户处理事实）
+
+后端在应用事件流上以 `AttentionRequired` 发布的一条事实：普通聊天会话的一个回合结算，或工作流节点停靠等待参与。它只带去重
+`key`、目标身份和类别，不带名称或会话内容；是否提醒、以什么形态提醒由前端决定（见
+[桌面通知根决策](../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md)）。定时任务的通知事实不是 Attention Fact。
+
+_Avoid_: 把它当作会话或节点状态的事实源
+
+### Pending Entry（待补入口）
+
+主窗口失焦时发出系统通知的同时，前端排入的一条可导航应用内入口，主窗口重新获得焦点时补成应用内 toast。队列有界：同一目标的新
+入口替换旧入口，溢出时淘汰最旧的一条。它是系统通知点击带不回导航时的兜底，聊天、工作流和定时任务共用。
+
 ## Agent Conversation
 
 `Ora Session`（Ora 会话）是 Workspace 中一条对话的稳定身份，切换 Agent 不改变该身份与历史归属。
