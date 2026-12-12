@@ -28,9 +28,9 @@
 - 触发：对应事实成功提交。
 - 必须成立：run start、failed、timeout、missed 各发一条桌面通知；开始通知进入新会话，终态通知定位对应历史。
   通知形态按[桌面通知根决策](../../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D8：
-  主窗口失焦（含被遮挡、最小化）时发系统通知，Windows 上点击屏幕上的通知直接导航；主窗口在前台时发应用内 toast，正看着该任务的
-  运行历史时也照常提醒；失焦期间发出的通知在主窗口重新获得焦点后，只要入口仍在有界待补队列中，就以应用内 toast 呈现导航入口；
-  通知失败不改写运行事实。形态与导航的共用义务登记在
+  主窗口失焦（含被遮挡、最小化）时发系统通知，Windows 上点击仍有 `Activated` 回调的屏幕通知直接导航；主窗口在前台时发应用内
+  toast，正看着该任务的运行历史时也照常提醒；主窗口重新获得焦点后，仍在有界待补队列中、未经点击打开、也不处于"正在导航"状态的
+  入口以应用内 toast 呈现；导航被拒绝或失败（含工作流编辑器离开守卫拒绝）时入口保留并重新呈现；通知失败不改写运行事实。形态与导航的共用义务登记在
   [桌面通知用例](../../notification/presentation-and-navigation.md)。
 - 过渡说明：当前实现仍按 `document.visibilityState` 选择形态、系统通知点击只聚焦窗口；桌面通知根决策落地顺序第 4 步完成前，
   下表中焦点语义与点击导航的义务保持 `Missing` 或 `Partial`。
@@ -50,6 +50,7 @@
 | 主窗口失焦期间的通知在重新获得焦点后仍保留导航入口 | `app_shell::state.data.scheduled-task-events.test`、`app_shell::state.data.scheduled-task-startup-surface.test`（重获焦点后渲染 toast；现有测试按可见性语义，焦点语义与被遮挡场景尚无证据） | `Partial` |
 | 正看着该任务的运行历史时，新的开始、失败、超时、`missed` 仍提醒 | 尚无 | `Missing` |
 | Windows 系统通知点击直接进入会话或定位运行历史 | 尚无（当前点击只聚焦窗口） | `Missing` |
+| 工作流编辑器离开守卫拒绝导航时，入口保留并重新呈现，不因 toast 已关闭而丢失 | 尚无（当前实现在守卫拒绝后直接返回） | `Missing` |
 | 升级后首次启动采纳现状，不逐条补报；其后的事实照常通知 | `app_shell::state.data.scheduled-task-startup-surface.test`（首启采纳 + 后续 pass 不回放） | `Partial` |
 
 ## Local Data Must Not Require Login Or Leave The Device
