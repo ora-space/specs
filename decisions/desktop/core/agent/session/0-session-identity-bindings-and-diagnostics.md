@@ -4,7 +4,7 @@ status: implemented
 
 # Ora 会话保持稳定身份，以独立只读查询展示插件绑定历史和统一诊断
 
-> 历史决策：D3 中「每份历史读取至多 8 MiB 的前缀」以及对 `Update` 正文行完整解析与同 `seq` 冲突判定的规则，已由[长历史流式绑定投影](20261211-streaming-binding-history-projection.md)（`approved`，待实现）修改：改为流式逐行跳过 `Update` 正文，设 1 MiB 单行缓冲、8 MiB 匹配绑定记录总量与 1 GiB 异常文件保护上限（超限时在诊断面板标明会话与受控相对文件名），同 `seq` 冲突仅针对 `Meta`、`AgentSwitched`、`Gap` 判定。其余决策不变。
+> 历史决策：D3 中「每份历史读取至多 8 MiB 的前缀」以及对 `Update` 正文行完整解析与同 `seq` 冲突判定的规则，已由[长历史流式绑定投影](20261211-streaming-binding-history-projection.md)（`implemented`）修改：改为流式逐行跳过 `Update` 正文，设 1 MiB 单行缓冲、8 MiB 匹配绑定记录总量与 1 GiB 异常文件保护上限（超限时在诊断面板标明会话与受控相对文件名），同 `seq` 冲突针对 `Meta`、`AgentSwitched`、`Gap` 以及它们与正文记录的跨类型同 `seq` 判定，超长行做常量内存语法校验后才跳过。其余决策不变。
 
 > 历史决策：D2 中 `AgentSwitched` 仅覆盖跨 Agent 切换的边界，已由[同 Agent 重建绑定历史记录](20261211-record-rebuilt-binding-in-history.md)（`approved`，待实现）扩展：同 Agent 重建绑定在 `update_session_binding` 成功后同样追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`，使轮换出的旧绑定进入历史段供诊断与原生会话归属消费；崩溃窗口未落盘与升级前已丢失旧绑定仍不追补。其余决策不变。
 

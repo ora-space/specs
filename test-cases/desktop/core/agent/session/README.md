@@ -7,11 +7,11 @@
 | --- | --- |
 | [identity-bindings-and-diagnostics.md](identity-bindings-and-diagnostics.md) | 切换与重复绑定、并发读取、历史降级、未创建状态、重试与循环归属、批量隔离、统一入口及暴露边界 |
 
-[长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`approved`，待 circus#1735 运行 2 实现）的验证义务：
+[长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`implemented`，代表性证据固定于 desktop `b00c8d79d8a77cd6941f4f748572e9a92f150f11`，对应 [desktop#930](https://github.com/ora-space/desktop/pull/930)）的验证义务：
 
 | 用例文件 | 风险面 |
 | --- | --- |
-| [streaming-binding-history-projection.md](streaming-binding-history-projection.md) | > 8 MiB 长历史流式绑定投影与读取缓冲高水位、`Update` 同 `seq` 兼容与绑定冲突失败关闭、三层资源上限与扫描期 1 GiB 字节预算及诊断定位、进程内 `(path, len, mtime)` 缓存命中可读性核验、失效与回收 |
+| [streaming-binding-history-projection.md](streaming-binding-history-projection.md) | > 8 MiB 长历史流式绑定投影与读取缓冲高水位、`Update` 同 `seq` 兼容与绑定及跨类型同 `seq` 冲突失败关闭、三层资源上限与扫描期 1 GiB 字节预算及诊断定位、超长行常量内存与线性时间语法校验、进程内 `(path, len, mtime)` 缓存命中可读性核验、失效与回收 |
 
 [同 Agent 重建绑定历史决策](../../../../../decisions/desktop/core/agent/session/20261211-record-rebuilt-binding-in-history.md)（`approved`，待 circus#1907 运行 2 实现）的验证义务：
 
