@@ -2,7 +2,9 @@
 
 决策依据：[Skill 按存储路径以会话清单交给 Agent](../../../../../../decisions/desktop/core/agent/session/skill/0-skill-catalog-from-storage-paths.md)
 （`implemented`），代表性证据固定于 [desktop#827](https://github.com/ora-space/desktop/pull/827) 合并提交
-[`9f3ed63f`](https://github.com/ora-space/desktop/commit/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf)。
+[`9f3ed63f`](https://github.com/ora-space/desktop/commit/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf)；包目录本身不可读一行另固定于
+[desktop#932](https://github.com/ora-space/desktop/pull/932) 的 head 提交
+[`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)。
 
 ## First Prompt Must Carry The Full Catalog Of Available Skills
 
@@ -51,12 +53,13 @@ Agent 会不知道这个 Skill 存在，或按失效、相对于 `cwd` 的路径
 | 含空格或非 ASCII 字符的路径原样呈现 | [`full_catalog_sorts_deterministically_keeps_duplicate_names_and_preserves_native_paths`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog/tests.rs#L38) | `Covered` |
 | 清单为空时不带块（发送成功后已告知集合初始化为空） | [`empty_catalog_emits_no_block_and_no_meta`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog/tests.rs#L77)、[`empty_first_turn_emits_delta_on_first_install_and_compaction_resets_to_full_catalog`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L1316) | `Covered` |
 | 交互式聊天与工作流节点会话的首条 prompt 都带清单 | 交互式桌面 E2E 见 [`skill_catalog.rs`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/e2e/tests/desktop/core/session/tests/skill_catalog.rs#L82)，工作流节点会话见 runtime [`skill_catalog_delivery_deltas_resets_capabilities_and_history_across_live_sessions`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L1309)（`start_workflow_node_session`）；工作流桌面端 `workflow_scenarios.rs` 只直接断言 `<required_skills>` | `Partial` |
-| 整份清单读取失败跳过本轮且不提交基线；单条目 `SKILL.md` 不可读标为未知且不误发移除 | [DB 读取失败传播](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/backend/src/skill_catalog/tests.rs#L151)、[单条目不可读标未知](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/backend/src/skill_catalog/tests.rs#L179)、[未知路径增量保护](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog/tests.rs#L185)、[runtime 读取失败保持基线](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L1326)（包目录本身不可读的缺口由 `ora-space/circus#1533` 跟进） | `Partial` |
+| 整份清单读取失败跳过本轮且不提交基线；单条目 `SKILL.md` 不可读标为未知且不误发移除 | [DB 读取失败传播](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/backend/src/skill_catalog/tests.rs#L151)、[单条目不可读标未知](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/backend/src/skill_catalog/tests.rs#L179)、[未知路径增量保护](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog/tests.rs#L185)、[runtime 读取失败保持基线](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L1326)、[包目录本身不可读标未知](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/backend/src/skill_catalog/tests.rs#L281)（desktop#932，head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)；其余验证义务见 [Skill 包不可读时的可用性](../../../../plugin/category/skill/unknown-availability-for-unreadable-packages.md)） | `Covered` |
 
 ### 决策依据
 
 - Skill 会话清单决策 D2、D3、D4：存储位置即交付位置，首条用户 prompt 携带全量清单，以及读取失败保护。
 - 不变量 2、3。
+- 包目录本身不可读的细粒度区分由 [Skill 包读不了时可用性为 Unknown](../../../../../../decisions/desktop/plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md) 决定。
 
 ## Later Prompts Must Carry Only Path Deltas
 

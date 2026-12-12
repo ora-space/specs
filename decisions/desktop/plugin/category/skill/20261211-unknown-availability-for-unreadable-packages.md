@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Skill 包读不了时可用性为 Unknown，Unavailable 只表示已确认缺失或失效
 
-包目录或 `SKILL.md` 因 I/O 无法判定时，Catalog 行的 availability 改为新的 `Unknown`；`Unavailable` 收窄为“已确认缺失或失效”。`unknown` 行不进入恢复流程，同名新建、导入、更新在写操作入口报错，用户显式删除不受限。本 ADR 修改 [Skill 插件：以静态多 Skill 包动态提供 Catalog Skill](0-static-skill-package.md) 的 D6，并决定 [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) 留下的“包目录不可读的细粒度区分”。
+包目录或 `SKILL.md` 因 I/O 无法判定时，Catalog 行的 availability 改为新的 `Unknown`；`Unavailable` 收窄为“已确认缺失或失效”。`unknown` 行不进入恢复流程，本地 Skill 的同名新建、导入、更新在写操作入口报错，用户显式删除不受限。本 ADR 修改 [Skill 插件：以静态多 Skill 包动态提供 Catalog Skill](0-static-skill-package.md) 的 D6，并决定 [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) 留下的“包目录不可读的细粒度区分”。
 
-实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），本 ADR 的 specs PR 合并后该 PR 才合并。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。
+实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），核心用例的代表性证据固定于该 PR 的 head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。最终实现与本文一致，没有偏离；仍缺直接测试的验证义务由 ora-space/circus#1934 承接。
 
 ## 背景
 
@@ -45,7 +45,7 @@ status: approved
 
 ### D2：`unknown` 行不进入恢复流程，同名写操作在入口报错，显式删除不受限
 
-规则：
+规则（写操作与删除规则只适用于本地 Skill，同名冲突按本地命名空间判定；Plugin Skill 继续遵守根 ADR D6 的只读约束，`Unknown` 不改变其所有权或写权限）：
 
 - 设置页不给 `unknown` 行提供删除、重新上传或编辑入口；重试方式就是重新读取列表。
 - 同名的新建、导入、更新在包恢复可读之前一律报错，不用重建的包覆盖可能仍有内容的目录。拒绝发生在写操作的入口：新建与更新在处理请求时判定，导入在导入预检判定。
@@ -73,8 +73,8 @@ status: approved
 | 设置页 | `unknown` 渲染为“读取失败”，不计入不可用计数，也不进入“丢失→删除/重新上传”流程；重读列表即重试 |
 | 启动对账 | 读失败的目录原样保留并告警，其余 leftover 照常清理 |
 | 会话 Skill 清单 | 包目录不可读按 `unreadable_paths` 处理：已告知的路径不宣告移除，未告知的路径不新增 |
-| 写操作（新建、导入、更新） | 入口报错：新建与更新在处理请求时，导入在预检 |
-| 用户显式删除（`deleteSkill`） | 允许，不读取 manifest 判定可用性；设置页对 `unknown` 行隐藏入口 |
+| 写操作（新建、导入、更新） | 本地 Skill：入口报错：新建与更新在处理请求时，导入在预检 |
+| 用户显式删除（`deleteSkill`） | 本地 Skill：允许，不读取 manifest 判定可用性；设置页对 `unknown` 行隐藏入口 |
 
 为什么这样选：单个包读不了是局部事件，不应让整份列表、整次启动对账或整份会话清单失败；同时也不能把它当作缺失而执行破坏性动作。
 
@@ -90,8 +90,8 @@ status: approved
 ## 不变量
 
 1. 存储端口的 `Ok(None)` 只表示没有可供读取的普通 manifest 文件；读不了的包不会被报告为已删除。
-2. `unknown` 行不触发任何自动动作或恢复动作：启动对账、会话清单、恢复与重新上传流程都不因它删除、覆盖或恢复。用户显式 `deleteSkill` 不在此列。
-3. 同名的新建、导入、更新在入口判定包不可读时报错；导入的确认阶段不重新读取 manifest，不在此列。
+2. `unknown` 行不触发任何自动动作或恢复动作：启动对账、会话清单、恢复与重新上传流程都不因它删除、覆盖或恢复。用户显式 `deleteSkill` 不在此列：本地 Skill 允许，Plugin Skill 仍按根 ADR D6 只读拒绝。
+3. 本地 Skill 的同名新建、导入、更新在入口判定包不可读时报错；导入的确认阶段不重新读取 manifest，不在此列。
 4. 单个包读不了不影响列表其余行、启动对账其余条目和会话清单其余条目。
 5. 会话清单对不可读的包既不宣告移除也不新增。
 
@@ -109,8 +109,8 @@ status: approved
 
 ## 落地顺序
 
-1. **ADR 评审**：本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例（与本 ADR 同一次变更）。
-2. **desktop 实现**：desktop#932 在本 ADR 的 specs PR 合并后合并。
-3. **落地同步**：desktop#932 合并后把本 ADR 改为 `implemented`，按最终实现同步正文，并把 `test-cases/desktop/core/agent/session/skill/catalog-delivery.md` 中包目录不可读一行的证据补齐。
+1. **ADR 评审**：本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例（与本 ADR 同一次变更），已随 ora-space/specs#419 合并。
+2. **desktop 实现**：desktop#932 在本 ADR 的 specs PR 合并后合并，head 固定在 `7627b2d2`。
+3. **落地同步**：把本 ADR 改为 `implemented`，按最终实现同步正文，回填核心用例证据（含 `test-cases/desktop/core/agent/session/skill/catalog-delivery.md` 中包目录不可读一行），并处理 specs#419 第 2 轮评审留下的 P2-4、P2-5 措辞修正；由 ora-space/circus#1933 承接。
 
 保持不变的行为：包布局、manifest 规则、Catalog 身份、插件生命周期同步、`unavailable` 行的恢复路径。改变的行为：读不了的包不再被当作缺失。

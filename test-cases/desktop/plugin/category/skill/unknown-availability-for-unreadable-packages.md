@@ -1,8 +1,8 @@
 # Skill 包不可读时的可用性
 
-决策依据：[Skill 包读不了时可用性为 Unknown](../../../../../decisions/desktop/plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md)（`approved`）。
+决策依据：[Skill 包读不了时可用性为 Unknown](../../../../../decisions/desktop/plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md)（`implemented`）。
 
-以下验证义务对应 desktop#932（运行 ora-space/circus#1631）尚未合并的实现；代表性证据由落地运行在合并后补齐，在此之前状态一律为 `Missing`。
+以下验证义务对应 desktop#932（运行 ora-space/circus#1631，head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)）的实现；仍缺直接测试的验证义务由 ora-space/circus#1934 承接。
 
 ## Unreadable Packages Must Read As Unknown Instead Of Absent
 
@@ -38,11 +38,11 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `NotFound` 与 `NotADirectory` 判为不存在，其他 metadata 错误上抛 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| metadata 成功但 `SKILL.md` 不是普通文件时返回 `Ok(None)` 且不读字节 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 字节读取阶段的错误（含 `NotFound`）上抛为读失败 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 列表单项降级为 `Unknown` 并告警，其余行照常返回 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 设置页把 `unknown` 显示为读取失败，不计入不可用计数，可重读重试 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| `NotFound` 与 `NotADirectory` 判为不存在，其他 metadata 错误上抛 | [`manifest_present`：`NotFound` 判为不存在](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/storage.rs#L283)、[`NotADirectory` 判为不存在](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/storage.rs#L290)、[其他 metadata 错误上抛](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/storage.rs#L299)、[`read_manifest` 包目录不可读报错（Unix）](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/filesystem_storage.rs#L850)、[路径不可检查报错（Windows）](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/filesystem_storage.rs#L878)、[`read_package_manifest` 同类用例](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/filesystem_storage.rs#L938) | `Covered` |
+| metadata 成功但 `SKILL.md` 不是普通文件时返回 `Ok(None)` 且不读字节 | [目录 metadata 判为无 manifest](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/storage.rs#L323)、[`read_manifest` 遇到同名 `SKILL.md` 目录](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/filesystem_storage.rs#L811)、[`read_package_manifest` 遇到同名 `SKILL.md` 目录](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/filesystem_storage.rs#L903) | `Covered` |
+| 字节读取阶段的错误（含 `NotFound`）上抛为读失败 | 尚无直接证据（metadata 阶段有证据；字节读取阶段的竞态没有直接测试，由 ora-space/circus#1934 承接） | `Missing` |
+| 列表单项降级为 `Unknown` 并告警，其余行照常返回 | [列表单项降级为 `Unknown`、其余行照常返回](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/tests.rs#L606)；告警未断言（由 ora-space/circus#1934 承接） | `Partial` |
+| 设置页把 `unknown` 显示为读取失败，不计入不可用计数，可重读重试 | [设置页读取失败徽标、横幅与重试](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L661) | `Covered` |
 
 ### 决策依据
 
@@ -79,9 +79,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 启动对账保留读失败的已入库目录与 catalog 行并告警 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 启动对账保留读失败的未入库目录，其余 leftover 照常清理 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 会话清单对不可读的包目录不宣告移除、不新增 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 启动对账保留读失败的已入库目录与 catalog 行并告警 | [保留已入库目录与 catalog 行](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/backend/src/skill_reconciliation.rs#L885)；告警未断言（由 ora-space/circus#1934 承接） | `Partial` |
+| 启动对账保留读失败的未入库目录，其余 leftover 照常清理 | [保留未入库目录并清理其余 leftover](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/backend/src/skill_reconciliation.rs#L853) | `Covered` |
+| 会话清单对不可读的包目录不宣告移除、不新增 | [包目录不可读记入 `unreadable_paths`、其余条目照常](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/backend/src/skill_catalog/tests.rs#L281)、[未知路径既不新增也不移除](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/agent-runtime/src/skill_catalog/tests.rs#L190) | `Covered` |
 
 ### 决策依据
 
@@ -95,7 +95,7 @@
 
 ### 前置状态
 
-- Catalog 中有同名行，且它的包当前不可读。
+- 本地命名空间有同名行，且它的包当前不可读。
 - 另有一个导入候选：预检时同名包可读，用户随后明确确认覆盖，之后包变得不可读。
 
 ### 触发
@@ -112,17 +112,17 @@
 ### 禁止结果
 
 - 用重建的包覆盖读失败的目录。
-- 把导入确认阶段写成必须重新读取 manifest 的拒绝点。
-- 读失败期间允许同名新建、导入或更新通过。
+- 新建、更新或导入预检已判定同名包不可读，仍继续写入或允许进入覆盖流程。
+- 导入预检时同名包可读且用户已明确确认覆盖，提交时仅因预检后 manifest 变得不可读而拒绝覆盖。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 新建与更新在包不可读时报错 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 导入预检在同名包不可读时报错 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 确认覆盖的提交不重新读取 manifest，照确认结果替换 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| `unavailable` 行的同名恢复路径不变 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 新建与更新在包不可读时报错 | 尚无直接证据（`CreateSkillHandler` / `UpdateSkillHandler` 经 `has_usable_package` 上抛存储错误，没有不可读包的直接测试；由 ora-space/circus#1934 承接） | `Missing` |
+| 导入预检在同名包不可读时报错 | 尚无直接证据（`skill_import/service.rs` 的 `build_candidate` 经 `has_usable_package` 上抛；由 ora-space/circus#1934 承接） | `Missing` |
+| 确认覆盖的提交不重新读取 manifest，照确认结果替换 | 尚无直接证据（`skill_import/commit.rs` 的 `overwrite_existing` 只复查数据库冲突快照；由 ora-space/circus#1934 承接） | `Missing` |
+| `unavailable` 行的同名恢复路径不变 | [不可解析的 manifest 判为 `Unavailable`，同名新建恢复该行并保留 id](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/application/src/skill/tests.rs#L661) | `Covered` |
 
 ### 决策依据
 
@@ -156,8 +156,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 包不可读时显式 `deleteSkill` 仍被接受 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
-| 设置页对 `unknown` 行不提供删除、重新上传与编辑入口 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 包不可读时显式 `deleteSkill` 仍被接受 | 尚无直接证据（`DeleteSkillHandler` 不读取 manifest；由 ora-space/circus#1934 承接） | `Missing` |
+| 设置页对 `unknown` 行不提供删除、重新上传与编辑入口 | [设置页读取失败行没有编辑与处理入口](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L661) | `Covered` |
 
 ### 决策依据
 
