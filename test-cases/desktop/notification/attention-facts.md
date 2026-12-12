@@ -29,7 +29,7 @@
 
 - 风险：恢复路径或即将自动接受的停靠也发提醒，用户点进去发现节点已完成；自动接受失败后节点停在 `Pending` 却没有提醒。
 - 前置状态：交互式 Agent 节点的回合结束；部分节点符合[完成信号 ADR](../../../decisions/desktop/core/workflow/20261110-agent-completion-signal.md)
-  D4 的自动接受条件；部分节点以 `abnormal` 停靠；Desktop 重启后 `restore_human_turn` 把未开始的回合改回 `Pending`。
+  D4 的自动接受条件；部分节点以 `abnormal` 停靠；用户发起的回合未能开始（启动提示失败）时，`restore_human_turn` 把节点改回 `Pending`。
 - 触发：`WorkflowRunTransitions::park_node_run` 返回 `Advanced`，或自动接受失败，或恢复路径运行。
 - 必须成立：普通停靠发布 `NodeAwaitingInput`，`parkKind = abnormal` 发布 `NodeParkedAbnormally`；符合自动接受条件的停靠不发布，
   自动接受失败、节点保持 `Pending` 时补发一次；恢复路径不发布；`key` 由 `node_run_id` 和本次停靠序号组成。
