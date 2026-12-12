@@ -1,0 +1,164 @@
+# Skill 包不可读时的可用性
+
+决策依据：[Skill 包读不了时可用性为 Unknown](../../../../../decisions/desktop/plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md)（`approved`）。
+
+以下验证义务对应 desktop#932（运行 ora-space/circus#1631）尚未合并的实现；代表性证据由落地运行在合并后补齐，在此之前状态一律为 `Missing`。
+
+## Unreadable Packages Must Read As Unknown Instead Of Absent
+
+### 风险
+
+存储端口把 metadata 出错折叠成“不存在”时，权限收回、离线占位符、断开网络盘这类“读不了”会和“包没了”混为一谈；下游据此宣告移除、删除目录或覆盖一个可能仍然完整的包。
+
+### 前置状态
+
+- 本地 Skill 的包目录或根 `SKILL.md` 因权限、占位符或 I/O 错误无法检查或无法读取。
+- 同一 Catalog 中另有可读的 Skill 行。
+- 另有一个包目录位置被普通文件占住、一个根 `SKILL.md` 是同名目录的包。
+
+### 触发
+
+存储端口读取 manifest，技能列表与设置页据此派生 availability。
+
+### 必须成立
+
+- metadata 返回 `NotFound` 或 `NotADirectory` 时，存储端口返回 `Ok(None)`（不存在）。
+- metadata 成功但 `SKILL.md` 不是普通文件时，存储端口返回 `Ok(None)`，且不尝试读取字节。
+- metadata 的其他错误，以及进入字节读取阶段后的任何错误（包括 `NotFound`），一律上抛，不折叠成 `Ok(None)`。
+- 读失败的那一行 availability 为 `Unknown` 并告警；列表其余行照常返回，整表不失败。
+- 设置页把 `unknown` 渲染为“读取失败”，不计入不可用计数，重读列表即重试。
+
+### 禁止结果
+
+- 用 `Path::is_file()` 式的“出错即不存在”判定 manifest。
+- 读失败的包被报告为已删除或显示成“不可用”。
+- 单个包读不了导致整份列表失败。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| `NotFound` 与 `NotADirectory` 判为不存在，其他 metadata 错误上抛 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| metadata 成功但 `SKILL.md` 不是普通文件时返回 `Ok(None)` 且不读字节 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 字节读取阶段的错误（含 `NotFound`）上抛为读失败 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 列表单项降级为 `Unknown` 并告警，其余行照常返回 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 设置页把 `unknown` 显示为读取失败，不计入不可用计数，可重读重试 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+
+### 决策依据
+
+本 ADR D1、D3、D4；不变量 1、4。
+
+## Unreadable Packages Must Survive Startup Reconciliation And The Session Catalog
+
+### 风险
+
+启动对账与会话清单是自动动作：把读失败的包当成缺失，会删除仍然存在的目录，或让 Agent 以为已告知的 Skill 被移除，恢复可读后又宣告新增。
+
+### 前置状态
+
+- 一个已入库的 Skill 包目录不可读；另有一个未入库的正式目录同样不可读。
+- 一个 Live Session 已经在首条 prompt 中收到包含该 Skill 的全量清单。
+
+### 触发
+
+应用启动对账；会话发送后续 prompt 时重新读取清单。
+
+### 必须成立
+
+- 启动对账保留读失败的目录与 catalog 行并告警，其余 leftover 照常清理。
+- 会话清单把包目录不可读按 `unreadable_paths` 处理：已告知的路径不宣告移除，未告知的路径不新增。
+- 其余条目照常注入与更新，整份清单不失败。
+
+### 禁止结果
+
+- 启动对账删除读失败的目录或 catalog 行。
+- 会话清单对读失败的包发出移除增量，或固化空基线。
+- 单个包读不了导致整次启动对账或整份会话清单失败。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 启动对账保留读失败的已入库目录与 catalog 行并告警 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 启动对账保留读失败的未入库目录，其余 leftover 照常清理 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 会话清单对不可读的包目录不宣告移除、不新增 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+
+### 决策依据
+
+本 ADR D4；不变量 2、4、5；继承 [Skill 按存储路径以会话清单交给 Agent](../../../../../decisions/desktop/core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D4。
+
+## Same Name Writes Must Refuse Unreadable Packages At Their Entry Point
+
+### 风险
+
+同名写操作按“不存在”继续时，会用重建的包覆盖一个可能仍有内容的目录；反过来，把拒绝承诺扩大到导入确认阶段，会要求实现重新读取 manifest，超出本 ADR 的范围。
+
+### 前置状态
+
+- Catalog 中有同名行，且它的包当前不可读。
+- 另有一个导入候选：预检时同名包可读，用户随后明确确认覆盖，之后包变得不可读。
+
+### 触发
+
+新建、更新、导入预检，以及导入确认覆盖后的提交。
+
+### 必须成立
+
+- 新建与更新在处理请求时判定包不可读并报错。
+- 导入在预检判定同名包不可读并报错。
+- 导入确认覆盖后的提交只复查数据库冲突快照，不重新读取 manifest；预检时可读、用户已确认覆盖的包照确认结果替换。
+- `unavailable` 行的恢复路径不变：同名新建或导入可以恢复该行并保留它的 id。
+
+### 禁止结果
+
+- 用重建的包覆盖读失败的目录。
+- 把导入确认阶段写成必须重新读取 manifest 的拒绝点。
+- 读失败期间允许同名新建、导入或更新通过。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 新建与更新在包不可读时报错 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 导入预检在同名包不可读时报错 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 确认覆盖的提交不重新读取 manifest，照确认结果替换 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| `unavailable` 行的同名恢复路径不变 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+
+### 决策依据
+
+本 ADR D2、D4；不变量 3。
+
+## Explicit Delete Must Stay Allowed For Unreadable Packages
+
+### 风险
+
+把 fail-closed 扩大到用户显式删除，会让用户想删掉的 Skill 一直留在磁盘上：包读不了时既不能通过设置页删除，也被后端拒绝。
+
+### 前置状态
+
+- 一个本地 Skill 的包不可读，列表仍显示上一次的 availability，或已降级为 `unknown`。
+
+### 触发
+
+用户显式调用 `deleteSkill`。
+
+### 必须成立
+
+- 显式删除不读取 manifest 判定可用性，包不可读时仍被接受。
+- 设置页对 `unknown` 行照旧隐藏删除、重新上传与编辑入口。
+
+### 禁止结果
+
+- 因包不可读拒绝用户显式删除。
+- 设置页给 `unknown` 行提供删除或重新上传入口。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 包不可读时显式 `deleteSkill` 仍被接受 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+| 设置页对 `unknown` 行不提供删除、重新上传与编辑入口 | 尚无（desktop#932 合并后由落地运行补齐） | `Missing` |
+
+### 决策依据
+
+本 ADR D2、D4；不变量 2。
