@@ -11,9 +11,10 @@
 | 同一工号同一幂等键重传返回 duplicate，不产生第二行；同一工号同一 `(session_id, turn_id)` 换幂等键重传同样返回 duplicate。 | Covered：[`TestRecordUsageIsIdempotentByKey`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L70)、[`TestPluginTurnIsIdempotentAcrossKeys`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L89) |
 | 两个不同工号使用相同幂等键、相同会话轮次分别写入，两行都插入，互不冲突。 | Covered：[`TestIdempotencyIsScopedToUserAccount`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L121) |
 | 批内两种唯一约束交叉命中（换键重传旧轮次 + 同键新轮次）时，逐条结果按实际插入行的完整身份（工号 + 幂等键 + 来源 + 会话 + 轮次）映射，不把重传标成 inserted、新轮次标成 duplicate；批内同身份重复只有第一条算插入。 | Covered：[`TestBatchCrossConstraintOutcomes`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L299)、[`TestBatchReportsPerRecordOutcome`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L159) |
-| 账本写入受阻或异步队列已满时，模型转发和策略发布继续。队列满时丢弃新任务并计数。 | Covered：[`TestAccountingFailureDoesNotDelayModelOrPolicy`](https://github.com/ora-space/dept-llm-gateway/blob/6094df6a09dfb293fb9414371d31a1d43ad3a7b9/cmd/gateway/accounting_test.go#L241) |
-| 存储层向调用方返回写入错误，网关异步写入失败时记日志并标明任务类型。 | Missing：处理器将替身错误映射为 503 的用例未经过真实存储或异步写入路径。 |
-| 模型用量与内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing：现有队列测试断言饱和丢弃计数和转发不受阻，尚无直接断言覆盖不补写、超时取消及退出顺序。 |
+| 账本写入受阻或异步队列已满时，模型转发和策略发布继续。队列满时丢弃新任务并计数。 | Covered：[`TestAccountingFailureDoesNotDelayModelOrPolicy`](https://github.com/ora-space/dept-llm-gateway/blob/c1154a11e507baf4bc28cfc5b45e4a129ad542fa/cmd/gateway/accounting_test.go#L246) |
+| 存储层向调用方返回写入错误。网关按任务类型和原因统计写失败及丢弃，在管理口公开累计值，日志报告累计值并限频。 | Partial · [管理口累计值与分类](https://github.com/ora-space/dept-llm-gateway/blob/c1154a11e507baf4bc28cfc5b45e4a129ad542fa/cmd/gateway/accounting_integration_test.go#L89)、[容量用尽的丢弃分类](https://github.com/ora-space/dept-llm-gateway/blob/c1154a11e507baf4bc28cfc5b45e4a129ad542fa/cmd/gateway/accounting_test.go#L246)。尚缺存储返回错误、异步工作协程进入失败分支及产生日志的组合断言。 |
+| 模型用量与内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing。队列饱和后的丢弃计数和队列关闭后的拒绝已有上列用例，尚缺不补写、关停超时取消与退出顺序的直接断言。 |
+| 网关异步队列饱和时，拨测用量仍独立直写，不因网关队列满而被丢弃。 | Covered · [在队列已满时验证拨测写入到达存储替身](https://github.com/ora-space/dept-llm-gateway/blob/c1154a11e507baf4bc28cfc5b45e4a129ad542fa/cmd/gateway/accounting_test.go#L297-L324)。 |
 
 依据 D2、不变量 1、4、9。
 
