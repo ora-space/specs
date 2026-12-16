@@ -12,7 +12,7 @@ status: proposed
 [circus#108](https://github.com/ora-space/circus/issues/108) 搁置的「工作延后、退役与旧快照围栏」提案的
 **第 2 部分**：只含 D2 工作处置 RPC、D3 调度版本围栏，以及单向的调度模式切换。第 1 部分（D1 资格谓词、
 D4 退役代替删除、D5 登记响应未知时保留原身份）是另一份独立提案，见
-[specs#PART1_PR](https://github.com/ora-space/specs/pull/PART1_PR)。两份分别评审；
+[specs#444](https://github.com/ora-space/specs/pull/444)。两份分别评审；
 本部分的 D3 以第 1 部分的 D1 资格谓词为输入，D2 的 `retired` / `registered` 两个结果语义由第 1 部分的
 D4、D5 定义。重新评审并获批准之前，不能按本文实现新的工作处置协议或调度模式切换。
 
