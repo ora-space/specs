@@ -120,7 +120,7 @@ owner 2026-12-10 定：先用首字母（名字的第一个字，例如“张”
 
 ## 与没有结果页的 Cloud 兼容
 
-新版 desktop 不依赖新的服务端接口：登录用到的授权页、`POST /auth/desktop/token`、`GET /api/v1/me` 和登出接口都是第一版就有的，结果页只是 Cloud 前端新增的一个页面。连到还没有结果页的 Cloud 时，登录照常完成（窗口回到前台、侧栏显示账号），只是浏览器被送到 `/desktop/authorize/done` 后，旧前端不认识这个路径，转到 Ora 网页首页，没有“已登录 Ora desktop”的提示和「打开 Ora」按钮。2026-12-17 在 v2-server 真实栈上用不带结果页的 Cloud 前端实测过，允许和取消都是这样。所以 desktop 可以先于 Cloud 发版。
+新版 desktop 不依赖新的服务端接口：登录用到的授权页、`POST /auth/desktop/token`、`GET /api/v1/me` 和登出接口都是第一版就有的，结果页只是 Cloud 前端新增的一个页面。连到还没有结果页的 Cloud 时，desktop 一侧不受影响，只是浏览器被送到 `/desktop/authorize/done` 后，旧前端不认识这个路径，转到 Ora 网页首页，没有“已登录 Ora desktop”的提示和「打开 Ora」按钮。两种情况的登录结果照常：允许后 desktop 为已登录、侧栏显示账号；取消后 desktop 为未登录（`denied`）。只有浏览器的去向相同，都转到 Ora 网页首页。2026-12-17 在 v2-server 真实栈上用不带结果页的 Cloud 前端实测过这两种情况。所以 desktop 可以先于 Cloud 发版。
 
 ## 不变量
 
