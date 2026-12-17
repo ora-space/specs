@@ -65,9 +65,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 回调状态机：错误路径与 `state`、`error`、重复、超时、取消与替换事务 | `app_lib::cloud_connection::loopback::tests::ignores_strays_and_returns_the_matching_code`（错误路径与 `state` 回 `404`、事务继续，合法投递后监听关闭）；`error_redirect_is_denied`；`app_lib::cloud_connection::tests::a_denied_approval_signs_nothing_in`；`an_unanswered_sign_in_times_out_and_stops_listening`；`cancelling_releases_the_listener`；`a_new_sign_in_replaces_the_previous_one` | `Covered` |
+| 回调状态机：错误路径与 `state`、`error`、重复、超时、取消与替换事务 | `app_lib::cloud_connection::loopback::tests::ignores_strays_and_answers_the_code_once_settled`（错误路径与 `state` 回 `404`、事务继续，合法投递后监听关闭）；`classifies_redirects`；`redirects_without_a_code_are_answered_at_once`；`app_lib::cloud_connection::tests::a_denied_approval_signs_nothing_in`；`an_unanswered_sign_in_times_out_and_stops_listening`；`cancelling_releases_the_listener`；`a_new_sign_in_replaces_the_previous_one` | `Covered` |
 | 收到授权码后取消、改地址或替换事务：令牌删除并吊销，新登录的条目不受影响 | `app_lib::cloud_connection::tests::cancelling_during_the_exchange_revokes_the_issued_token`；`cancelling_during_the_secure_store_write_leaves_nothing_stored`；`changing_the_server_during_the_exchange_revokes_the_issued_token`；`a_new_sign_in_during_the_exchange_revokes_the_old_token` | `Covered` |
-| 监听范围与所有结束路径的资源释放 | `app_lib::cloud_connection::loopback::tests::ignores_strays_and_returns_the_matching_code`（只绑定 `127.0.0.1`，成功后关闭）；`app_lib::cloud_connection::tests::an_unanswered_sign_in_times_out_and_stops_listening`；`cancelling_releases_the_listener`；`a_new_sign_in_replaces_the_previous_one`；Windows 11 真机（debug 构建，ora-space/circus#1379）：登录中只监听 `127.0.0.1:<随机端口>`，没有防火墙提示。仍缺：被拒绝结束和退出程序这两条路径没有断言监听已关闭 | `Partial` |
+| 监听范围与所有结束路径的资源释放 | `app_lib::cloud_connection::loopback::tests::ignores_strays_and_answers_the_code_once_settled`（只绑定 `127.0.0.1`，成功后关闭）；`app_lib::cloud_connection::tests::an_unanswered_sign_in_times_out_and_stops_listening`；`cancelling_releases_the_listener`；`a_new_sign_in_replaces_the_previous_one`；Windows 11 真机（debug 构建，ora-space/circus#1379）：登录中只监听 `127.0.0.1:<随机端口>`，没有防火墙提示。仍缺：被拒绝结束和退出程序这两条路径没有断言监听已关闭 | `Partial` |
 | Windows 与 Linux 正式包经真实系统浏览器完成登录与确认页取消 | Windows 11 真机（debug 构建，ora-space/circus#1379）：宿主用系统接口打开默认 Chrome，登录与确认页「取消」都完成；Linux 真实栈（GNOME、gnome-keyring，desktop `e17c4f82`）：真实 Chromium 完成登录。仍缺：正式包，以及 Linux 上的确认页「取消」 | `Partial` |
 
 ## The Token Only Goes To The Origin That Issued It
@@ -85,7 +85,7 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 地址规范化与拒绝清单 | `app_lib::cloud_connection::server::tests::normalizes_to_one_origin`；`refuses_addresses_that_are_not_a_bare_origin` | `Covered` |
+| 地址规范化与拒绝清单 | `app_lib::cloud_connection::server::tests::normalizes_to_one_origin`；`refuses_unsafe_addresses` | `Covered` |
 | 3xx 不跟随、回环与 `NO_PROXY` 直连、系统信任库校验 | `app_lib::cloud_connection::api::tests::only_unauthorized_rejects_the_token`（带 `Location` 的 `302` 按连不上处理）；`ora_utils::http::client::tests::environment_proxy_is_not_used_for_loopback`；`loopback_request_goes_direct`；`ora_utils::http::proxy::tests::no_proxy_bypasses_environment_proxy`（规则级：命中 `NO_PROXY` 时不取环境代理）；Windows 11 真机（debug 构建，ora-space/circus#1379）：设了死端口的 `HTTP(S)_PROXY` / `ALL_PROXY` 后仍能连上回环地址的 Cloud。仍缺：非回环主机命中 `NO_PROXY` 的直连、只信系统信任库 | `Partial` |
 | 改地址后旧令牌不发往新地址 | `app_lib::cloud_connection::tests::changing_the_server_signs_out_of_the_old_one`（改地址后新地址为未登录、旧条目已删、吊销只发往旧地址）；`changing_the_server_during_the_exchange_revokes_the_issued_token`。没有断言新地址从未收到旧令牌 | `Partial` |
 
@@ -143,9 +143,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 粘贴整条链接规范为 origin，用户名密码仍拒绝 | 待实现（ora-space/circus#1867） | `Missing` |
-| 默认地址只在从没设置过时生效、生效即写入配置；升级与清空后不再生效 | 待实现 | `Missing` |
-| 公开构建不带默认地址 | 待实现：公开 CI 不配置构建变量，内网发行流程单独构建 | `Missing` |
+| 粘贴整条链接规范为 origin，用户名密码仍拒绝 | `app_lib::cloud_connection::server::tests::normalizes_to_one_origin`（路径、查询串、fragment 去掉）；`refuses_unsafe_addresses`（带用户名或密码拒绝） | `Covered` |
+| 默认地址只在从没设置过时生效、生效即写入配置；升级与清空后不再生效 | `app_lib::cloud_connection::tests::a_build_default_becomes_the_saved_address_once`（规范化后写入，存不进去就不用）；`a_build_default_never_overrides_the_user`（已设置和已清空都不生效）；`ora_backend::settings::tests::cloud_server_round_trips_and_clears`（清空写空值，与从没设置区分）。已知例外：旧版清空时删的是键，这类安装升级后会采用一次默认地址（见 ADR D4） | `Covered` |
+| 公开构建不带默认地址 | 只有检视证据：默认地址只经编译期 `option_env!("ORA_DEFAULT_CLOUD_SERVER")` 读取，源码不写任何部署地址，`.github` 下没有工作流设置这个变量（ora-space/desktop#923 检视核对）；没有自动检查 | `Partial` |
 
 ## The Browser Learns The Settled Result Without Seeing The Code Again
 
@@ -166,11 +166,11 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 结果映射：`access_denied`、其他 `error`、缺 `code`、换令牌成功与失败 | 待实现（ora-space/circus#1867） | `Missing` |
-| 等待期间取消、改地址、再点「登录」、退出登录时浏览器得到 `302 result=failed` | 待实现 | `Missing` |
-| 10 秒回退页不声称已登录 | 待实现 | `Missing` |
-| 带结果页的 Cloud：真实浏览器经回环地址落到结果页，允许与取消分别显示对应结果 | 待实现：Linux 与 Windows 真机 | `Missing` |
-| 没有结果页的旧 Cloud：允许后 desktop 已登录、取消后未登录（`denied`），浏览器都转到 Ora 网页首页 | 待登记：Linux 真实栈 | `Missing` |
+| 结果映射：`access_denied`、其他 `error`、缺 `code`、换令牌成功与失败 | `app_lib::cloud_connection::loopback::tests::classifies_redirects`；`redirects_without_a_code_are_answered_at_once`；`app_lib::cloud_connection::tests::signs_in_through_the_browser_and_stores_the_token`（令牌应用后才 `302 result=signed-in`）；`a_denied_approval_signs_nothing_in`；`a_refused_exchange_sends_the_browser_to_failed` | `Covered` |
+| 等待期间取消、改地址、再点「登录」、退出登录时浏览器得到 `302 result=failed` | `app_lib::cloud_connection::tests::cancelling_during_the_exchange_revokes_the_issued_token`；`changing_the_server_during_the_exchange_revokes_the_issued_token`；`a_new_sign_in_during_the_exchange_revokes_the_old_token`；`signing_out_during_the_exchange_sends_the_browser_to_failed`（都断言浏览器得到的跳转）；`app_lib::cloud_connection::loopback::tests::a_failed_or_dropped_answer_sends_failed`；`a_code_sent_after_the_wait_was_dropped_reads_as_failed`（已连上的浏览器在监听被取消后仍得到 `failed`，不被重置） | `Covered` |
+| 10 秒回退页不声称已登录 | `app_lib::cloud_connection::loopback::tests::an_unsettled_sign_in_gets_the_fallback_page` | `Covered` |
+| 带结果页的 Cloud：真实浏览器经回环地址落到结果页，允许与取消分别显示对应结果 | Linux 真实栈（2026-12-10，desktop `caf7f79c`、cloud `6d15980e`，v2-server 邮箱登录，Chromium）：允许后 desktop 已登录，浏览器停在 `?result=signed-in`，显示显示名与「打开 Ora」，地址栏没有授权码；取消后停在 `?result=cancelled`，没有「打开 Ora」（ora-space/circus#1879）。仍缺：Windows 真机上经回环走完一次 | `Partial` |
+| 没有结果页的旧 Cloud：允许后 desktop 已登录、取消后未登录（`denied`），浏览器都转到 Ora 网页首页 | Linux 真实栈（2026-12-17，desktop `75d50aae` 的回环与 `HttpCloudApi`，cloud `main` `88cff0bc` 的 frontend-v2，v2-server）：允许后 `SignedIn`，取消后 `SignedOut { Denied }`；两次浏览器都经 `/desktop/authorize/done` 转到 `/chat`（ora-space/circus#1879） | `Covered` |
 
 ## The Sidebar Shows The Ora Account Only From Connection State
 
@@ -190,11 +190,11 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 各连接状态下侧栏的两行与头像（多词名只取第一个字） | 待实现（ora-space/circus#1867） | `Missing` |
-| 有地址时点「登录」发起浏览器登录；没有地址时点「登录」打开设置的「Cloud」分类 | 待实现 | `Missing` |
-| 登录过期时「重新登录」发起登录；登录中「取消」取消进行中的事务 | 待实现 | `Missing` |
-| 真实失败显示“登录未完成”，浏览器里取消回到“未登录 Ora”，安全存储不可用时没有登录按钮 | 待实现 | `Missing` |
-| 点击账号定位到「Cloud」、设置里的“Git 提交身份” | 待实现 | `Missing` |
+| 各连接状态下侧栏的两行与头像（多词名只取第一个字） | app-shell `features/sidebar/sidebar-identity.test.ts`（每个连接状态的两行、警示与按钮）；`features/sidebar/user-profile.test.tsx` 的 “shows only the first character of a multi-word name as the avatar”；`lib/avatar.test.ts` | `Covered` |
+| 有地址时点「登录」发起浏览器登录；没有地址时点「登录」打开设置的「Cloud」分类 | `features/workspace/workspace-sidebar.test.tsx` 的 “invites the sign-in while signed out and starts it from the button”（调用 `startCloudLogin`）、“sends a sign-in without an address to the Cloud settings”；Linux debug 构建（Xvfb）：未配置时点「登录」打开 设置 → Cloud 连接 | `Covered` |
+| 登录过期时「重新登录」发起登录；登录中「取消」取消进行中的事务 | `features/workspace/workspace-sidebar.test.tsx` 的 “signs in again from an expired sign-in and cancels one in progress”（依次调用 `startCloudLogin`、`cancelCloudLogin`） | `Covered` |
+| 真实失败显示“登录未完成”，浏览器里取消回到“未登录 Ora”，安全存储不可用时没有登录按钮 | `features/workspace/workspace-sidebar.test.tsx` 的 “tells a failed sign-in from a declined one and offers no button without the secure store” | `Covered` |
+| 点击账号定位到「Cloud」、设置里的“Git 提交身份” | `features/workspace/workspace-sidebar.test.tsx` 的 “shows the Ora account once signed in and opens the Cloud settings from it”；`features/settings/cloud-connection-settings.test.tsx` 的 “labels the Git identity as the commit identity, apart from the Ora account” | `Covered` |
 
 ## Ora Links Only Raise The Window
 
@@ -210,7 +210,7 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 宿主忽略 `ora://` 的路径与参数，只唤起主窗口 | 待实现（ora-space/circus#1867） | `Missing` |
-| 已在运行时单实例转发，不起第二个实例 | 待实现 | `Missing` |
-| Windows 真机：浏览器「打开 Ora」后窗口切到前台，做不到时闪烁 | 待实现：Windows 11 真机 | `Missing` |
-| 登录成功后宿主回到前台（D3） | 第一版实现已有 `signed_in` 取消最小化并切前台；任务栏闪烁待实现 | `Missing` |
+| 宿主忽略 `ora://` 的路径与参数，只唤起主窗口 | `app_lib::cli::tests::help_and_version_exit_before_a_normal_launch`（`ora://open?x=--help` 是一次普通启动）；Windows 11（NSIS 安装 `preview-1879-82ffc69a`，ora-space/circus#1879）：`ora://open?x=--help` 只唤起窗口，没有走 `--help`；NSIS 注册了 `HKCU\Software\Classes\ora`，命令指向安装的 `ora-desktop.exe "%1"` | `Covered` |
+| 已在运行时单实例转发，不起第二个实例 | Windows 11（同上）：实例运行且最小化时打开 `ora://open`，进程数仍为 1，主窗口从最小化恢复；没有实例时恰好起一个 | `Covered` |
+| Windows 真机：浏览器「打开 Ora」后窗口切到前台，做不到时闪烁 | 待观察：Windows 11 上评审时会话锁屏，前台窗口没能观察（ora-space/circus#1879） | `Missing` |
+| 登录成功后宿主回到前台（D3） | 实现：`signed_in` 调 `main_window::raise`（恢复、显示、聚焦，没拿到焦点时请求用户注意）。待观察：Windows 11 上授权后的前台与任务栏闪烁 | `Missing` |

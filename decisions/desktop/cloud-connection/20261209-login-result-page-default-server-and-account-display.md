@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 登录体验：回调后送回 Cloud 结果页、回到前台与 `ora://open`、构建时默认 Cloud 地址、侧栏显示 Ora 账号
@@ -141,11 +141,6 @@ owner 2026-12-10 定：先用首字母（名字的第一个字，例如“张”
 - **用 `ora://` 回传授权码（deep link 回调）**：要处理任意网页和本机程序都能触发的输入，第一版放弃它的理由仍然成立；唤起窗口不需要它。
 - **侧栏直接显示 IDaaS 头像**：前端去拉内网图片，要么绕开宿主持令牌的规则，要么要处理跨域和鉴权，所以等 #1292 后单独决定。
 
-## 落地顺序
+## 实现
 
-1. 本 ADR 经 owner 批准为 `approved`，核心用例已补（证据为 Missing，由实现运行登记）。
-2. 实现运行：
-   - cloud：frontend-v2 加结果页；
-   - desktop：D1–D6；
-   - 发行流程：内网发行构建提供默认地址的构建变量，公开 CI 不配置。
-3. 实现合并、验证后，由落地运行把本文改为 `implemented`，并登记证据。
+ora-space/desktop#923（D1–D6）与 ora-space/cloud#463（结果页）实现，证据见核心用例。D5 按“实现期间修改”一节落地。内网发行构建设置 `ORA_DEFAULT_CLOUD_SERVER` 由内部发行流程负责，不在公开仓库。Windows 上 D3、D6 的前台表现还没有真机观察，用例里如实标为 `Missing`。

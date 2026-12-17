@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 授权结果页：不要求网页会话，只读显示名，「打开 Ora」只唤起窗口
@@ -55,6 +55,6 @@ D6 的后续，只新增一个网页路由，不改 A6 D6 的确认页、一次�
 3. 结果页和 `ora://open` 链接里都没有授权码、令牌或账号信息。
 4. A6 D6 的确认页、授权码与令牌规则不变。
 
-## 落地顺序
+## 实现
 
-与 desktop 后续 ADR 一起：已批准为 `approved` 并补了核心用例；frontend-v2 实现后，由落地运行改为 `implemented` 并登记证据。
+ora-space/cloud#463 实现，证据见核心用例。
