@@ -13,7 +13,7 @@ Desktop 从市场安装 Pack 且没有失败回滚（`failed.is_none()`）时，
 warning Toast；只产生 `SkippedProcessed` 时保持静默；没有任何新导入且只剩 `SkippedDeletedCopy` 时在成功
 提示中明确说明恢复方法。影响面限于 Desktop 市场 Pack 安装的 Workflow 文档导入与设置界面呈现。
 
-本决策为 `implemented`。D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档同步改写；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。
+本决策为 `implemented`。D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档同步补写了 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正，见 D1）；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。
 范围包括 Desktop 后端的 Pack 安装与市场工作流导入，以及设置界面的 Pack 安装结果呈现；不改写 Pack 的成员
 安装、跳过与回滚语义，也不改变单插件安装、升级、卡片重试、卸载和本地 `.orax` 导入的行为。Cloud 沿用自己的
 [资产导入规则](../../../../cloud/plugin-marketplace/20261016-workflow-plugin-assets.md)。
@@ -24,8 +24,8 @@ warning Toast；只产生 `SkippedProcessed` 时保持静默；没有任何新�
 
 ## 背景
 
-Pack 安装目前只为本次实际安装成功的 `members` 采集工作流文档；已经在装的成员进入 `skipped`，本次不读取
-其文档。这留下两类用户可见的缺口：
+本决策之前，Pack 安装只为本次实际安装成功的 `members` 采集工作流文档；已经在装的成员进入 `skipped`，本次
+不读取其文档。这留下两类用户可见的缺口：
 
 - **跨版本遗留**：用户在尚无 `workflow_document_imports` 来源表的旧版本装过含 workflow 成员的 Pack，
   升级后回到市场反复点击 Pack「安装」，成员都已安装、全部返回 `skipped`，工作流零导入，前端仍弹出
@@ -34,7 +34,7 @@ Pack 安装目前只为本次实际安装成功的 `members` 采集工作流文�
   读取、解析失败而没有终态记录；用户清理同名工作流或修复条件后，直觉是回到市场再点一次 Pack「安装」，
   但全员 `skipped` 时补导不会发生。
 
-现有补导入口只有已安装成员卡片上的「重试导入未导入的文档」，而 Pack 详情页的成员列表不可点击，用户
+在本决策之前，补导入口只有已安装成员卡片上的「重试导入未导入的文档」，而 Pack 详情页的成员列表不可点击，用户
 必须理解 Pack 与成员插件是两个安装单位才能找到入口。前置修复已经把非 UTF-8 文档降为单文档 `Failed`、
 可重试，不再因一份内容损坏的文档让整次 Pack 安装失败；因此把文档扫描范围扩大到 `skipped` 成员不会因
 **内容错误**连坐，但真正的 IO 读取错误仍沿用既有内部错误边界（见 D1 与「风险与兼容性」）。
@@ -128,8 +128,11 @@ D2 的文件名排序规则）。处理顺序与结果顺序一致：先处理 `
 - 内部错误发生在安装提交之后是本决策之前就已存在的边界（新装成员的文档读取已在同一位置）；本决策不改
   安装提交与文档读取的先后顺序，也不回滚已安装成员与所有权登记。
 
-该边界的回归用例与双语文档措辞已随本次实现落地；若将来决定把真正的 IO 读取错误降级为逐文档结果，须另开
-决策并同时覆盖新装成员与被跳过成员。
+该边界的回归用例（`pack_reinstall_propagates_a_real_io_error_from_a_skipped_member_document`）与双语文档中的
+对应说明已随本次实现落地；但 `f64477bf` 的双语文档仍把非 UTF-8 文档写成在所有导入入口都报 `failed`
+（`docs/plugins/workflow-packages.zh.md` 第 58 行、英文版第 80–81 行），与 D1「副本存活或已删除时不返回
+`Failed`」矛盾，这处措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（尚未关闭）。若将来决定把真正的 IO 读取错误降级为逐文档结果，须
+另开决策并同时覆盖新装成员与被跳过成员。
 
 为什么这样选：把「Pack 安装周期」与「同周期内未交付文档的补齐」解耦。`members` 是新安装，仍按
 `Install` 开启新周期；`skipped` 成员仍是原来那个已安装周期，只是借用户再次安装 Pack 的动作，对该周期内
@@ -223,12 +226,13 @@ Pack 安装入口使用同一份响应与同一套规则，不各写一套判定
 - 用户不再次安装 Pack、也不主动重试时，旧版遗留的无记录路径不会自动补齐；启动或升级时的自动全量回填
   仍被本决策与 `20261109` / `20261124` 排除，若将来需要须另开决策。
 - 真正的 IO 读取错误沿用现有内部错误边界：已安装的 Pack 与所有权登记保留，但本次安装响应报错；本决策
-  不为补导路径单独降级为逐文档结果。该边界对新装与被跳过成员统一，回归用例与文档措辞已随本决策实现落地；
-  若将来改为逐文档降级，须另开决策并同时覆盖新装成员与被跳过成员。
+  不为补导路径单独降级为逐文档结果。该边界对新装与被跳过成员统一，回归用例与双语文档中的 IO 错误说明已随本
+  决策实现落地；非 UTF-8 文档 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（见 D1）。若将来改为逐文档降级，须另开决策并
+  同时覆盖新装成员与被跳过成员。
 
 ## 落地与验收
 
-D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档 `docs/plugins/workflow-packages.md` / `.zh.md` 已同步；核心用例与证据见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md) 的 [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)。
+D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档 `docs/plugins/workflow-packages.md` / `.zh.md` 已同步补写 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正）；核心用例与证据见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md) 的 [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)。
 
 验收条件（与决策结论一致）：
 
