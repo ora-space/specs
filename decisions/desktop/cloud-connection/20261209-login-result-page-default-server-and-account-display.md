@@ -144,4 +144,4 @@ owner 2026-12-10 定：先用首字母（名字的第一个字，例如“张”
 
 ## 实现
 
-ora-space/desktop#923（D1–D6）与 ora-space/cloud#463（结果页）实现，证据见核心用例。D5 按“实现期间修改”一节落地。内网发行构建设置 `ORA_DEFAULT_CLOUD_SERVER` 由内部发行流程负责，不在公开仓库。Windows 上 D3、D6 的前台表现还没有真机观察，用例里如实标为 `Missing`。
+ora-space/desktop#923（D1–D6）与 ora-space/cloud#463（结果页）实现，证据见核心用例。D5 按“实现期间修改”一节落地。内网发行构建设置 `ORA_DEFAULT_CLOUD_SERVER` 由内部发行流程负责，不在公开仓库。
