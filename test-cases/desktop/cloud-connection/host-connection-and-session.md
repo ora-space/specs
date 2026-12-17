@@ -132,10 +132,11 @@
 - 风险：用户粘贴浏览器里的整条链接被拒；内网地址随公开构建泄露；换版本后默认地址悄悄改变生效的 origin，旧 origin 的令牌没人吊销。
 - 前置状态：一台没有设置过 Cloud 地址的 desktop，或已设置过、已登录的 desktop；构建时提供或不提供默认地址。
 - 触发：在地址框粘贴带路径、查询串、fragment 或用户名密码的链接；首次启动带默认地址的构建；之后升级到默认地址不同的构建；
-  用户清空地址后重启。
+  用户清空地址后重启；在本 ADR 之前的版本里清空过地址（删掉了配置项）的安装，升级到带默认地址的构建。
 - 必须成立：带路径、查询串、fragment 的链接规范为 origin 并显示出来，带用户名密码的仍被拒绝；从没设置过地址时，默认地址生效并写入
-  本地配置，之后启动不再读构建变量；用户改过或清空过地址时默认地址不生效；默认地址无效时被忽略并记日志；默认地址不会触发登录。
-- 禁止结果：升级后生效的 origin 改变、旧令牌留在安全存储里没人吊销；清空后重启又出现默认地址；公开 CI 的 artifact 或 Release
+  本地配置，之后启动不再读构建变量；用户改过地址，或在新版里清空过地址（写入空值）时，默认地址不生效，重启后仍为空；在旧版里清空过
+  地址的安装没有这一项，读作从没设置，升级后采用一次默认地址并写入配置（D4 接受的例外，之后同样不再变）；默认地址无效时被忽略并记日志；默认地址不会触发登录。
+- 禁止结果：升级后生效的 origin 改变、旧令牌留在安全存储里没人吊销；在新版里清空后重启又出现默认地址；公开 CI 的 artifact 或 Release
   的二进制里带默认地址。
 - 决策依据：登录体验 ADR D1、D4，不变量 3、4；第一版 ADR D1。
 
@@ -144,7 +145,9 @@
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | 粘贴整条链接规范为 origin，用户名密码仍拒绝 | `app_lib::cloud_connection::server::tests::normalizes_to_one_origin`（路径、查询串、fragment 去掉）；`refuses_unsafe_addresses`（带用户名或密码拒绝） | `Covered` |
-| 默认地址只在从没设置过时生效、生效即写入配置；升级与清空后不再生效 | `app_lib::cloud_connection::tests::a_build_default_becomes_the_saved_address_once`（规范化后写入，存不进去就不用）；`a_build_default_never_overrides_the_user`（已设置和已清空都不生效）；`ora_backend::settings::tests::cloud_server_round_trips_and_clears`（清空写空值，与从没设置区分）。已知例外：旧版清空时删的是键，这类安装升级后会采用一次默认地址（见 ADR D4） | `Covered` |
+| 默认地址只在从没设置过时生效、生效即写入配置；已设置或升级后不再生效 | `app_lib::cloud_connection::tests::a_build_default_becomes_the_saved_address_once`（规范化后写入，存不进去就不用）；`a_build_default_never_overrides_the_user`（已设置时不生效） | `Covered` |
+| 新版清空地址写入空值，重启后默认地址不生效 | `ora_backend::settings::tests::cloud_server_round_trips_and_clears`（清空写空值，与从没设置区分）；`app_lib::cloud_connection::tests::a_build_default_never_overrides_the_user`（已清空时不生效） | `Covered` |
+| 旧版清空（删掉配置项）的安装升级后采用一次默认地址并写入配置，之后不再变 | 没有专门的测试：这类安装与从没设置过读出来相同，走的是 `a_build_default_becomes_the_saved_address_once` 的路径；没有用旧版删键的配置升级验证过 | `Partial` |
 | 公开构建不带默认地址 | 只有检视证据：默认地址只经编译期 `option_env!("ORA_DEFAULT_CLOUD_SERVER")` 读取，源码不写任何部署地址，`.github` 下没有工作流设置这个变量（ora-space/desktop#923 检视核对）；没有自动检查 | `Partial` |
 
 ## The Browser Learns The Settled Result Without Seeing The Code Again

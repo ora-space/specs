@@ -18,7 +18,7 @@ status: implemented
 - 内网发行版装好后，Cloud 地址已经填好，用户只需点「登录」；
 - 登录后，侧栏左下角显示 Ora 显示名和所连的 Cloud。
 
-本 ADR 为 `approved`：owner 2026-12-10 在 ora-space/circus#1868 批准，对应事项是 ora-space/circus#1867；评审中 owner 同意注册 `ora://open`，范围只限唤起主窗口（D6），头像先用首字母（见“头像”）。核心用例见 [宿主连接、回调与本地独立](../../../test-cases/desktop/cloud-connection/host-connection-and-session.md)。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
+本 ADR 为 `implemented`（见“实现”）。批准记录：owner 2026-12-10 在 ora-space/circus#1868 批准为 `approved`，对应事项是 ora-space/circus#1867；评审中 owner 同意注册 `ora://open`，范围只限唤起主窗口（D6），头像先用首字母（见“头像”）。核心用例见 [宿主连接、回调与本地独立](../../../test-cases/desktop/cloud-connection/host-connection-and-session.md)。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
 
 ## 继承与修改
 
