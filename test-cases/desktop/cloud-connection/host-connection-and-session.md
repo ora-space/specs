@@ -134,7 +134,7 @@
 - 触发：在地址框粘贴带路径、查询串、fragment 或用户名密码的链接；首次启动带默认地址的构建；之后升级到默认地址不同的构建；
   用户清空地址后重启；在本 ADR 之前的版本里清空过地址（删掉了配置项）的安装，升级到带默认地址的构建。
 - 必须成立：带路径、查询串、fragment 的链接规范为 origin 并显示出来，带用户名密码的仍被拒绝；从没设置过地址时，默认地址生效并写入
-  本地配置，之后启动不再读构建变量；用户改过地址，或在新版里清空过地址（写入空值）时，默认地址不生效，重启后仍为空；在旧版里清空过
+  本地配置，之后启动不再读构建变量；用户改过地址后重启保留用户的地址，在新版里清空地址（写入空值）后重启仍为空；在旧版里清空过
   地址的安装没有这一项，读作从没设置，升级后采用一次默认地址并写入配置（D4 接受的例外，之后同样不再变）；默认地址无效时被忽略并记日志；默认地址不会触发登录。
 - 禁止结果：升级后生效的 origin 改变、旧令牌留在安全存储里没人吊销；在新版里清空后重启又出现默认地址；公开 CI 的 artifact 或 Release
   的二进制里带默认地址。
@@ -172,7 +172,7 @@
 | 结果映射：`access_denied`、其他 `error`、缺 `code`、换令牌成功与失败 | `app_lib::cloud_connection::loopback::tests::classifies_redirects`；`redirects_without_a_code_are_answered_at_once`；`app_lib::cloud_connection::tests::signs_in_through_the_browser_and_stores_the_token`（令牌应用后才 `302 result=signed-in`）；`a_denied_approval_signs_nothing_in`；`a_refused_exchange_sends_the_browser_to_failed` | `Covered` |
 | 等待期间取消、改地址、再点「登录」、退出登录时浏览器得到 `302 result=failed` | `app_lib::cloud_connection::tests::cancelling_during_the_exchange_revokes_the_issued_token`；`changing_the_server_during_the_exchange_revokes_the_issued_token`；`a_new_sign_in_during_the_exchange_revokes_the_old_token`；`signing_out_during_the_exchange_sends_the_browser_to_failed`（都断言浏览器得到的跳转）；`app_lib::cloud_connection::loopback::tests::a_failed_or_dropped_answer_sends_failed`；`a_code_sent_after_the_wait_was_dropped_reads_as_failed`（已连上的浏览器在监听被取消后仍得到 `failed`，不被重置） | `Covered` |
 | 10 秒回退页不声称已登录 | `app_lib::cloud_connection::loopback::tests::an_unsettled_sign_in_gets_the_fallback_page` | `Covered` |
-| 带结果页的 Cloud：真实浏览器经回环地址落到结果页，允许与取消分别显示对应结果 | Linux 真实栈（2026-12-10，desktop `caf7f79c`、cloud `6d15980e`，v2-server 邮箱登录，Chromium）：允许后 desktop 已登录，浏览器停在 `?result=signed-in`，显示显示名与「打开 Ora」，地址栏没有授权码；取消后停在 `?result=cancelled`，没有「打开 Ora」（ora-space/circus#1879）。仍缺：Windows 真机上经回环走完一次 | `Partial` |
+| 带结果页的 Cloud：真实浏览器经回环地址落到结果页，允许与取消分别显示对应结果 | Linux 真实栈（2026-12-10，desktop `caf7f79c`、cloud `6d15980e`，v2-server 邮箱登录，Chromium）：允许后 desktop 已登录，浏览器停在 `?result=signed-in`，显示显示名与「打开 Ora」，地址栏没有授权码；取消后停在 `?result=cancelled`，没有「打开 Ora」（ora-space/circus#1879）。Windows 11 真机（desktop `82ffc69a` 的 NSIS 安装包 `preview-1879-82ffc69a`，与 head `71ad923e` 在 D3/D6 相关源码上没有差异；本机 v2-server 与已合并 cloud#463 的结果页，Chrome；ora-space/circus#1879）：允许后停在 `?result=signed-in`，显示「已登录 Ora desktop」与服务器主机名，地址栏没有授权码、原因或账号 | `Covered` |
 | 没有结果页的旧 Cloud：允许后 desktop 已登录、取消后未登录（`denied`），浏览器都转到 Ora 网页首页 | Linux 真实栈（2026-12-17，desktop `75d50aae` 的回环与 `HttpCloudApi`，cloud `main` `88cff0bc` 的 frontend-v2，v2-server）：允许后 `SignedIn`，取消后 `SignedOut { Denied }`；两次浏览器都经 `/desktop/authorize/done` 转到 `/chat`（ora-space/circus#1879） | `Covered` |
 
 ## The Sidebar Shows The Ora Account Only From Connection State
@@ -215,5 +215,5 @@
 | --- | --- | --- |
 | 宿主忽略 `ora://` 的路径与参数，只唤起主窗口 | `app_lib::cli::tests::help_and_version_exit_before_a_normal_launch`（`ora://open?x=--help` 是一次普通启动）；Windows 11（NSIS 安装 `preview-1879-82ffc69a`，ora-space/circus#1879）：`ora://open?x=--help` 只唤起窗口，没有走 `--help`；NSIS 注册了 `HKCU\Software\Classes\ora`，命令指向安装的 `ora-desktop.exe "%1"` | `Covered` |
 | 已在运行时单实例转发，不起第二个实例 | Windows 11（同上）：实例运行且最小化时打开 `ora://open`，进程数仍为 1，主窗口从最小化恢复；没有实例时恰好起一个 | `Covered` |
-| Windows 真机：浏览器「打开 Ora」后窗口切到前台，做不到时闪烁 | 待观察：Windows 11 上评审时会话锁屏，前台窗口没能观察（ora-space/circus#1879） | `Missing` |
-| 登录成功后宿主回到前台（D3） | 实现：`signed_in` 调 `main_window::raise`（恢复、显示、聚焦，没拿到焦点时请求用户注意）。待观察：Windows 11 上授权后的前台与任务栏闪烁 | `Missing` |
+| Windows 真机：浏览器「打开 Ora」后窗口切到前台，做不到时闪烁 | Windows 11 真机（desktop `82ffc69a` 的 NSIS 安装包 `preview-1879-82ffc69a`，与 head `71ad923e` 在 D3/D6 相关源码上没有差异；本机 v2-server 与已合并 cloud#463 的结果页，Chrome；ora-space/circus#1879）：Ora 最小化、别的窗口在前时，在 Chrome 打开 `ora://open` 并同意，`GetForegroundWindow` 变为 Ora，主窗口从最小化恢复，进程数仍为 1；在结果页点「打开 Ora」同样回到已有的 Ora。系统都直接允许切到前台，任务栏闪烁这条兜底路径没有构造出来 | `Partial` |
+| 登录成功后宿主回到前台（D3） | 实现：`signed_in` 调 `main_window::raise`（恢复、显示、聚焦，没拿到焦点时请求用户注意）。Windows 11 真机（desktop `82ffc69a` 的 NSIS 安装包 `preview-1879-82ffc69a`，与 head `71ad923e` 在 D3/D6 相关源码上没有差异；本机 v2-server 与已合并 cloud#463 的结果页，Chrome；ora-space/circus#1879）：在 Chrome 点「允许」后，按 100 ms 采样，前台窗口约 0.2 秒内从 Chrome 切到 Ora，Ora 显示已登录。任务栏闪烁这条兜底路径没有构造出来 | `Partial` |
