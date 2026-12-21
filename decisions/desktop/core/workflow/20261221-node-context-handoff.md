@@ -294,9 +294,9 @@ status: implemented
 
 ## 落地记录
 
-第一期已由 `ora-space/desktop#1076` 落地，第二期与第三期边界不变。最终实现与 approved 决策一致，落地时明确了以下约定：
+第一期已由 `ora-space/desktop#1076` 落地，第二期与第三期边界不变。最终实现按 approved 决策落地，其中「尝试序号」一处与 D5.2 存在偏差（见下）；落地时明确了以下约定：
 
 - **U1 汇总**：观察样本按稳定尝试身份落在本地 run/node payload（`payload.handoff` 与 `payload.handoffObservations`）；聚合只是本地查询辅助（按 `agent_cli` 分桶、按尝试 id 去重、带排除原因的样本单列），第一期不提供生产入口与远程遥测，需要生产入口时另行决策。
 - **持久视图清理**：`payload.handoff` 的可选字段（`storage`、`chars`、`sections`、`spillPath`、`variableValue`、`excludedReason`）停靠合并时显式写 `null`，使换回合后的视图不残留上一回合内容，旧行仍可反序列化。
-- **尝试序号**：人工回合沿用该尝试已记录的序号，否则取上次失败尝试的 `error_detail.attempt`；出处说明只用持久记录能解析出的序号，解析不到时只写节点身份，不用 `retry_chain` 长度推算。
+- **尝试序号（与 D5.2 有偏差）**：人工回合沿用该尝试已记录的序号；没有记录时取同一节点上次失败尝试的 `error_detail.attempt` 加一，没有失败尝试时为 1。这一口径只计失败尝试，节点成功后因重启或续跑再次执行时，序号可能小于失败详情中的 `attempt`。出处说明只读来源节点当前行已记录的序号，读不到时只写节点身份，因此未开启 `handoff` 的节点重试成功后不显示序号。序号只用于展示，不影响按尝试 id 去重的观察统计。
 - **宿主能力投递**：`http_mcp_supported == false` 时 `session/new`、`session/load` 与 MCP 刷新三条路径共用同一过滤入口，不投递 `ora-workflow-handoff`。
