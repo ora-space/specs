@@ -50,7 +50,7 @@ status: implemented
    2. **子代理候选**：沿用各 harness 既有过滤（仅真实普通文件：Claude Code 为 `agent-` 前缀并排除 `agent-acompact-`；CodeAgentCLI 为 `agent-<agentId>.jsonl` 并排除 `agent-acompact-` 与 `agent-asession_memory-`；两者都跳过符号链接与 Windows 目录联接点）。候选按**源文件修改时间（mtime）倒序**排列；mtime 相同按路径升序稳定定序；`modified()` 不可用按最旧（Unix epoch）处理。
    3. **依次纳入**：按上述顺序为每个子代理分配窗口 `min(64 MiB, 剩余预算)`，读取其末尾窗口并扣除 `min(文件长度, 窗口字节)`；剩余预算为 0 时停止，其余**更旧**的子代理文件整份丢弃（计 0）。
    4. 因此只有预算被更新的文件耗尽时才会整份丢弃更旧的子代理文件；**mtime 最新的子代理文件永远最先被纳入**，若它比剩余预算大，只截取它的尾部窗口，不会整份丢弃。单文件 64 MiB 上限仍然逐文件生效。
-5. **截断标记**：`truncated: true` 当且仅当任一被纳入文件的实际窗口小于文件长度（该文件被截取尾窗），或任一子代理文件因预算归零被丢弃。恰好等于上限不标记截断：文件长度恰等于窗口、总预算恰好用尽且没有剩余子代理文件时 `truncated` 仍为 `false`。既有各 harness 的截断标记边界（见根 D6：Claude Code 与 Pi 读取中途增长越限时保守报告 `truncated: true`；CodeAgentCLI 的截断标记取自打开时文件大小）不变；本 ADR 新增的会话总预算与预算丢弃同样触发 `truncated: true`。被丢弃文件不产生错误，不影响其他会话或 harness。
+5. **截断标记**：`truncated: true` 当且仅当任一被纳入文件的实际窗口小于文件长度（该文件被截取尾窗），或任一子代理文件因预算归零被丢弃。恰好等于上限不标记截断：文件长度恰等于窗口、总预算恰好用尽且没有剩余子代理文件时 `truncated` 仍为 `false`。既有各 harness 的截断标记边界以根 D6 为准：Claude Code、Pi 与 CodeAgentCLI 在读取中途增长越限时均保守报告 `truncated: true`（desktop#1112 合并提交 `6f8d637a` 起 CodeAgentCLI 不再取自打开时文件大小）；本 ADR 新增的会话总预算与预算丢弃同样触发 `truncated: true`。被丢弃文件不产生错误，不影响其他会话或 harness。
 6. **代际指纹范围不变**：Claude Code 与 CodeAgentCLI 的 `generation` 仍包含主文件与全部合格子代理文件（**含因预算被整份丢弃的旧子代理**）的源文件指纹，与根 D4 及本 ADR D2.4 的缓存校验候选列表一致；Pi 的 `generation` 仍为文件指纹加解析得到的活跃叶子 id。预算取舍只改变本次读取与返回的条目，不改变代际构成。
 7. **界面语义不变**：保留集始终是主文件尾部加上 mtime 最新的子代理文件（各自尾部窗口），丢弃的是更旧的子代理，界面「仅显示最近部分历史」继续准确；不新增截断原因枚举、描述符字段或前端改动。
 
