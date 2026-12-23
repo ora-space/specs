@@ -7,8 +7,8 @@ status: implemented
 Node 交付时仍按根决策生成内部快照与本地 `refs/ora/revisions/<runId>`，但不再生成 bundle：无论有没有改动，都把最终提交
 推送到交付输入给出的 Git Server 仓库与 `refs/ora/deliveries/<deliveryWorkId>`，再尝试把同一提交快进到本 Workspace 的分支
 `workspaceRef`，最后照旧上传会话 JSONL。交付 ref 被拒不重试，以 `push_rejected` 失败；Git Server 不可用有限次重试，耗尽以
-`push_failed` 失败；每次推送尝试有 30 分钟时限与低速中止。Workspace 分支的快进只是附带效果，任何失败都只记日志，不影响
-交付结果。续作恢复前序 Revision 时，Node 从 Git Server 拉取会话输入给出的前序交付 ref，把 Workspace 本地分支移到前序最终
+`push_failed` 失败；每次推送尝试有 30 分钟时限，并在低速或连续 60 秒无输出时中止。Workspace 分支的快进只是附带效果，任何
+失败都只记日志，不影响交付结果。续作恢复前序 Revision 时，Node 从 Git Server 拉取会话输入给出的前序交付 ref，把 Workspace 本地分支移到前序最终
 提交；不申请下载授权、不下载 bundle、不访问任何外部仓库。所有带 git-access 证书的 Git 命令都以 Node 身份在 Node 私有的
 传输仓库中执行，只把 checkout 的对象当数据借用，从不读取 checkout 的仓库配置。Node 在 Cloud 模式下必须配置 `git_access`。
 
@@ -144,9 +144,14 @@ bundle”的一跳引用，Cloud 对两种结果做同一种核验。代价是�
 | HTTP `5xx`、`429`、连接失败、DNS、TLS 握手失败、低速中止、单次时限到期、无法识别的错误 | 其余情况 | 重试；共 3 次尝试，间隔 5 秒、30 秒；耗尽后 `failed{push_failed}` |
 | 本地准备失败（传输仓库无法建立、最终提交不在 checkout 中） | Node 自身 | `failed{snapshot_failed}` 或 `failed{checkout_unavailable}` |
 
-- 交付的每次推送尝试时限 30 分钟，与 clone 配置的 `network_timeout_ms` 无关；另以每分钟低于 1 KiB/s 时中止。最坏情况 3 次
-  尝试加退避约 91 分钟，小于 IssueRun 根决策 D5 的交付放弃窗口（默认 2 小时，从第一个交付工作项创建时计），所以推送不会
-  在 Cloud 已放弃之后仍长时间占用沙盒。
+- 交付的每次推送尝试时限 30 分钟，与 clone 配置的 `network_timeout_ms` 无关；另以每分钟低于 1 KiB/s 时中止。交付推送以
+  `--progress` 运行并带 60 秒无输出看门狗：stdout/stderr 连续 60 秒没有任何输出即按该次尝试超时处理，回收整个 Git 进程组，
+  归入可重试的 Git Server 不可用（耗尽后 `failed{push_failed}`）；任一流每产生一个输出块都重新计时。该窗口与
+  `http.lowSpeedTime=60` 对齐，覆盖 helper 管道停止产出、传输层速度判据收不到数据的停滞。看门狗只用于交付推送（交付 ref
+  与随后的 Workspace 分支快进）；fetch、`remote_refs`、`ora-git`、clone 与恢复不启用。
+- 最坏情况：每次尝试持续有输出但推不完时，3 次尝试加退避约 91 分钟；完全没有输出时三次尝试加退避约 215 秒（另有每次
+  尝试的进程清理时间）。两者都小于 IssueRun 根决策 D5 的交付放弃窗口（默认 2 小时，从第一个交付工作项创建时计），所以
+  推送不会在 Cloud 已放弃之后仍长时间占用沙盒。
 - Workspace 分支的快进沿用同一分类、重试与时限，但所有失败都只记日志（D2）。
 - JSONL 上传规则不变（根 D4）：授权缺失时 `UploadGrantNeeded` 等待，单对象 3 次失败为 `failed{upload_failed}`。
 
