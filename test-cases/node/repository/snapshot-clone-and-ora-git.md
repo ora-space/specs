@@ -25,9 +25,9 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 
 其中「连接断开后释放待写回复许可并恢复接受请求」一行的证据另固定为 [desktop#1127](https://github.com/ora-space/desktop/pull/1127) 的
 合并提交 [`d1e5ae1`](https://github.com/ora-space/desktop/tree/d1e5ae1b2c4da93923dac70767f3f94b9f0eab01)（PR head `fef4b5277`；
-`e5f690a` 还没有这条测试）：reviewer ObsisMc 在 `fef4b5277` 上重复运行通过，并把「写回复失败时归还许可」临时破坏后确认原有测试
-全过、只有新测试失败，见 [#2471 批准评论](https://github.com/ora-space/circus/issues/2471#issuecomment-8017938738)；
-该 head 的 `crates (ubuntu-latest)` 与 `crates (windows-2022)` CI 通过。
+`e5f690a` 还没有这条测试）：reviewer ObsisMc 在 `fef4b5277` 上重复运行通过，并把「写回复失败时归还许可」临时破坏后确认
+`ora_git::tests::` 原有 19 条全过、只有新测试失败，见 [desktop#1127 的批准 review](https://github.com/ora-space/desktop/pull/1127#pullrequestreview-6490040411)；
+该 head 的 `crates (ubuntu-latest)` 与 `crates (windows-2022)` CI 通过，其中 `ora_git` 只在 Linux 编译，这条测试只在 ubuntu 上运行。
 
 ## Clone Accepts Only A Git Server Snapshot Input
 
