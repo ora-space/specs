@@ -8,9 +8,12 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 只有未绑定的可重试启动失败按预算退避。前序绑定、缺失或跨作用域的历史阻止派发，等待到期按原失败结算 | Missing |
-| 绑定后无论写出、文件变化或输出是否合法都不重派。官方中断分类独立，运行详情保留错误与手动恢复入口 | Missing |
-| 人工重试阻塞任务重置预算但保留回滚链，循环轮次互不影响。取消和重启不复活等待 | Missing |
+| 未绑定的可重试启动失败按预算退避，后一次尝试才发送；旧图沿用默认预算，禁用与零预算不派发重试 | Partial。以假 ACP 注入[启动失败](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/workflow_retry.rs#L282)，首轮无会话绑定，第二轮只发送一次。另有[真实退避计时器](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/backend/src/workflow/run/retry_timer_tests.rs#L92)和[预算与开关判断](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/application/src/workflow_run/engine/retry.rs#L596)；尚缺旧图以默认预算通过同一启动失败场景的发送计数。 |
+| 前序绑定、缺失或归属不符的历史阻止派发；损坏等待保留可核实的原失败与失败边，无法核实则明确失败 | Covered。[截断的绑定历史](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/backend/src/workflow/run/retry_edge_tests.rs#L123)无法获得新预算。[损坏等待回归](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/backend/src/workflow/run/retry_edge_tests.rs#L773-L992)直接检查派发次数、重复唤醒、原始错误链、单次失败边，以及缺失或不相符的前序。 |
+| 绑定后在明确写出前失败、写入后断连、静默或输出不符时均不重派；官方中断分类独立 | Partial。[静默写入](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/abnormal_first_turn.rs#L225)以正预算核对单次发送、单次写入、无自动重派。[输出不符](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/workflow_retry.rs#L342)保留结构化输出错误且只发送一次。隔离环境中[Desktop c6171e543 的真实 Codex ACP 实测](https://github.com/ora-space/circus/issues/2551#issuecomment-8088380540)覆盖写后静默与写后额度耗尽；仍需确认最终主线上的官方中断分类、绑定后写出前失败与写入后断连。 |
+| 详情保留原始错误、失败尝试与手动恢复入口，绑定后提示操作可能已执行 | Partial。[运行详情组件](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/packages/app-shell/src/features/workflow-run/run-act-inspector-retry.test.tsx#L343-L418)直验防重提示，另验[错误之后展示历史尝试](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/packages/app-shell/src/features/workflow-run/run-act-inspector-retry.test.tsx#L591)。尚缺同一次绑定故障下从实际错误投影进入手动恢复的界面回归。 |
+| 人工重试阻塞任务开启新预算但保留回滚链；各轮预算和尝试编号独立 | Partial。[阻塞节点人工重试](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L41)验证新节点尝试、旧失败可查、下游继续。[循环回归](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/backend/src/workflow/run/retry_composite_tests.rs#L669)核对逐轮预算和尝试编号；尚缺在同一次人工重试中同时验证未绑定启动失败使用新预算、旧尝试仍可回滚。 |
+| 取消或重启后，已等待的 Agent 重试不会被旧计时器再次派发 | Covered。[真实计时器回归](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/backend/src/workflow/run/retry_timer_tests.rs#L140-L202)在取消和启动清理后越过原截止时间，均无额外派发。 |
 
 ## Keep workflow silence and recovery separate
 
@@ -18,6 +21,7 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 默认单窗口 315 秒，运行中工具暂停。限时和无限等待语义不变，静默不重发，普通聊天不受影响 | Missing |
-| 加载前重建可用。加载后只有明确会话失效且无活动、允许重试时才重建一次。拒绝普通错误、权限、工具、输出和零预算后的重放 | Missing |
+| 默认单窗口 315 秒，静默不重发，首轮和交互追问分别结算 | Partial。[首轮静默写入](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/abnormal_first_turn.rs#L225)核对 310 秒仍运行，越过 315 秒后一次发送即失败。[交互追问](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/abnormal_human_turn.rs#L156)核对只发送一次并异常停靠。[Desktop c6171e543 的隔离实测](https://github.com/ora-space/circus/issues/2551#issuecomment-8088380540)记录工具帧被丢弃时，实际静默 315.046 秒才取消。交互追问测试使用缩短窗口，尚缺其默认 315 秒边界的直接断言。 |
+| 运行中工具暂停静默计时；wait 以连续 30 分钟无进展为上限，unbounded 无静默期限；普通聊天保留自身策略 | Partial。[工作流 wait](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/abnormal_first_turn.rs#L268-L320)以可控时钟核对 30 分钟失败和单次发送。[运行时对照](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/agent-runtime/src/prompt_policy_tests.rs#L695)覆盖无限静默等待和普通会话超时重试；[待执行工具](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/crates/agent-runtime/src/prompt_policy_tests/pending_tool_liveness.rs#L139-L224)覆盖不同工具的静默边界。尚缺工作流循环与交互追问配置下的完整计时对照。 |
+| 首次发送前可重建；成功加载后只有明确失效、无活动且允许重试时才重建一次 | Partial。[交互恢复回归](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/workflow_interactive.rs#L450-L635)覆盖加载被拒后的恢复、明确会话失效时只重建一次，以及关闭开关时请求只发一次。[普通错误](https://github.com/ora-space/desktop/blob/a4b965410af33c8ff3acf68543865e89d6464fbc/e2e/tests/desktop/core/session/tests/workflow_interactive.rs#L701)保留原错误且不重建。尚缺同一工作流恢复入口对工具、权限、输出与零预算的逐项对照。 |
 | 禁用或零预算不向插件授权自动恢复；明确许可的原会话恢复不能扩展为宿主重派 | Missing |
