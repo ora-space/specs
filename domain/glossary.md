@@ -78,8 +78,21 @@ _Avoid_: 与 Plugin Manifest、Release Manifest（插件的清单）混用
 ### Yellow-Zone Build（黄区包）
 
 同时满足下列三条的 Desktop 安装包：用 `scripts/package-desktop.ts --tag` 打包；源码与所用的 desktop 提交相比，只替换首次
-安装数据（现为 `FIRST_INSTALL_SQL`，公开包为空）；只在本地交付，不上传 GitHub Release。“黄区”只指这类安装包的交付环境，
+安装数据（现为 `FIRST_INSTALL_SQL`，公开包为空）和更新查询地址（见 [Desktop 更新来源决策](../decisions/desktop/update/0-build-time-update-source-and-cloud-download-tickets.md)
+D1，公开包为 GitHub 的 `latest.json`）；只在本地交付，不上传 GitHub Release。“黄区”只指这类安装包的交付环境，
 不表示该环境能否访问某个公网地址。
+
+### Install ID（本机编号）
+
+一份 Desktop 安装在本机生成的随机 UUID，存在 `~/.ora` 下，与账号无关，只用于 Cloud 区分下载凭证的持有者和统计各版本的安装数
+（见 [Desktop 更新来源决策](../decisions/desktop/update/0-build-time-update-source-and-cloud-download-tickets.md) D2）。
+
+### Download Ticket（下载凭证）
+
+Cloud 发给一份安装、允许它在有效期内下载生效版本安装包的许可；数量受名额限制，下完交回结果和用时
+（见 [Cloud 托管 Desktop 版本决策](../decisions/cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md) D2、D3）。
+
+_Avoid_: 与 Execution Ticket（执行准入）混用
 
 ## Desktop Notification
 
