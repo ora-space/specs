@@ -71,7 +71,8 @@ desktop 与 Cloud 之间的协议以 [登录与会话 A6](../decisions/cloud/log
 
 ### Update Manifest（更新清单）
 
-Desktop 检查更新时读取的 `latest.json`，列出最新版本及各平台的安装包与签名。签名只覆盖安装包，不覆盖清单本身。
+Desktop 检查更新时读取的清单：公开包是 GitHub Release 的 `latest.json`，内网包是 Cloud 返回的同格式清单（见 [Desktop 更新来源决策](../decisions/desktop/update/0-build-time-update-source-and-cloud-download-tickets.md)）。
+它列出最新版本及各平台的安装包地址与签名。签名只覆盖安装包，不覆盖清单本身。
 
 _Avoid_: 与 Plugin Manifest、Release Manifest（插件的清单）混用
 
@@ -84,7 +85,7 @@ D1，公开包为 GitHub 的 `latest.json`）；只在本地交付，不上传 G
 
 ### Install ID（本机编号）
 
-一份 Desktop 安装在本机生成的随机 UUID，存在 `~/.ora` 下，与账号无关，只用于 Cloud 区分下载凭证的持有者和统计各版本的安装数
+一份 Desktop 安装在本机生成的随机 UUID，存在 `~/.ora/install-id`，只在更新查询地址含 `{{install_id}}` 时生成，与账号无关，只用于 Cloud 区分下载凭证的持有者和统计各版本的安装数
 （见 [Desktop 更新来源决策](../decisions/desktop/update/0-build-time-update-source-and-cloud-download-tickets.md) D2）。
 
 ### Download Ticket（下载凭证）
