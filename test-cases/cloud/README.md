@@ -217,6 +217,14 @@ cloud#76（`ceb39bc`）与 cluster#27（`033a4ea`）合入 main 并改为 `imple
 
 这些门禁不补齐受控凭据解析/重绑或完整 UI、故障/升级矩阵，也不能替代各后续 ADR 的独立验证；各用例证据继续按义务标记 Covered、Partial、Missing。
 
+## Cloud 托管 Desktop 版本根决策
+
+[Cloud 托管 Desktop 版本](../../decisions/cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md)为 `approved`，尚待实现；义务均为 `Missing`。
+
+| 领域 | 核心用例 | 重点风险 |
+| --- | --- | --- |
+| desktop-release | [托管版本与下载凭证](desktop-release/hosted-releases-and-download-admission.md) | 登记即生效或已生效被改、清单日志字段类型错、凭证超发或错误复用、不持凭证拿到下载链接、SK 外泄或明文入库、探测留残余、名单为空时人人可写、本机编号关联到人 |
+
 ## Cloud 单进程根决策
 
 [Cloud 单进程根决策](../../decisions/cloud/lifecycle/0-single-process-cloud-on-enterprise-intranet.md)为 `approved`。
