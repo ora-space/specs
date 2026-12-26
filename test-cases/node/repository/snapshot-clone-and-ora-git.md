@@ -19,6 +19,16 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 的 ignored 推送测试。本文已有的 cluster 检查项引用保留原证据范围；本次没有运行完整 cluster workspace-git 验收，不将其列为
 该 head 新增的通过证据。
 
+本次 D5 回复容量上限与关闭等待期限的证据固定为 [desktop#1114](https://github.com/ora-space/desktop/pull/1114) 的
+合并提交 [`e5f690a`](https://github.com/ora-space/desktop/tree/e5f690ace830b4053afb90829ecca00fe0d67c4a)（PR head `645ced67b`；
+作者与 reviewer 的测试均在 `645ced67b` 上运行）。
+
+其中「连接断开后释放待写回复许可并恢复接受请求」一行的证据另固定为 [desktop#1127](https://github.com/ora-space/desktop/pull/1127) 的
+合并提交 [`d1e5ae1`](https://github.com/ora-space/desktop/tree/d1e5ae1b2c4da93923dac70767f3f94b9f0eab01)（PR head `fef4b5277`；
+`e5f690a` 还没有这条测试）：reviewer ObsisMc 在 `fef4b5277` 上重复运行通过，并把「写回复失败时归还许可」临时破坏后确认
+`ora_git::tests::` 原有 19 条全过、只有新测试失败，见 [desktop#1127 的批准 review](https://github.com/ora-space/desktop/pull/1127#pullrequestreview-6490040411)；
+该 head 的 `crates (ubuntu-latest)` 与 `crates (windows-2022)` CI 通过，其中 `ora_git` 只在 Linux 编译，这条测试只在 ubuntu 上运行。
+
 ## Clone Accepts Only A Git Server Snapshot Input
 
 - 风险：旧形状或外部地址的 clone 命令仍被执行，Node 以部署凭据访问外部仓库；`snapshot_ref` 与 `base_commit` 不对应；没有
@@ -78,7 +88,7 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 | `5xx` 重试，耗尽为 `SourceUnavailable` | `desktop/apps/ora-node/tests/standalone/repository.rs::unavailable_git_server_fails_the_clone_once_the_attempts_run_out`、`::unavailable_git_server_is_retried_within_the_fetch_pass` | Covered |
 | `429`、DNS、TLS、低速中止与无法识别的失败按暂时性失败处理 | `desktop/apps/ora-node/src/git_server/outcome.rs::failures_follow_the_status_and_ref_answers` 只验证分类函数；clone 层没有直接测试 | Partial |
 | `BranchNotFound` 不再出现在新结果中 | `desktop/crates/node-protocol/tests/protocol/repository_results.rs::clone_failure_codes_cover_snapshot_outcomes` | Covered |
-| 工作负载命令被终止且收尾确认后为 `Interrupted` | `desktop/apps/ora-node/tests/standalone/repository_recovery.rs::command_deadline_settles_clone_as_interrupted`、`::killed_clone_recovers_original_run_without_redispatch` | Covered |
+| 工作负载命令被终止且收尾确认后为 `Interrupted` | `desktop/apps/ora-node/tests/standalone/repository_recovery.rs::command_deadline_settles_clone_as_interrupted`、`::killed_clone_recovers_original_attempt_without_redispatch` | Covered |
 | 工作负载命令以非 0 退出为 `OperationFailed` | 无直接测试 | Missing |
 | 目标目录在创建时已存在则保留 Unknown，不报告 `DestinationConflict` 或成功 | 无直接测试 | Missing |
 
@@ -97,7 +107,7 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 | --- | --- | --- |
 | 段内重试与重启后的拉取共用持久计数，满 3 次失败；重启后立即拉取 | `desktop/apps/ora-node/tests/standalone/repository_commit.rs::restart_during_the_fetch_pass_fetches_again_up_to_three_passes`、`::fetch_attempts_before_a_restart_count_toward_the_shared_limit`、`::restart_during_the_first_fetch_pass_completes_on_the_second` | Covered |
 | 阶段只向前推进，下一步只在前一步的 Run 清理后记录 | `desktop/crates/node-db/src/tests/repository.rs::clone_phases_move_forward_through_the_snapshot_and_workload_steps`、`::clone_records_next_step_only_after_the_previous_run_is_cleaned` | Covered |
-| 重启按工作负载步骤的原 Run 核对，不新建 Run | `desktop/apps/ora-node/tests/standalone/repository_recovery.rs::killed_clone_recovers_original_run_without_redispatch` | Covered |
+| 重启按工作负载步骤的原 Run 核对，不新建 Run | `desktop/apps/ora-node/tests/standalone/repository_recovery.rs::killed_clone_recovers_original_attempt_without_redispatch` | Covered |
 | 拉取段失败时目标目录为空并按残留规则保留 | `desktop/apps/ora-node/tests/standalone/repository.rs::snapshot_failures_retain_targets_and_new_retry_uses_new_directory` 断言目录保留，未断言目录为空 | Partial |
 | 重试间隔 5 秒、30 秒，单次拉取受 `network_timeout_ms` 约束 | 测试使用零间隔；没有直接测试 | Missing |
 
@@ -149,14 +159,17 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 ## ora-git Requests Belong To The Session That Owns The Socket
 
 - 风险：任意进程伪造请求冒充别的会话；结束的会话仍能推送；非工作负载 UID 借 socket 访问 Git Server；文件系统权限挡住连接，
-  让 Node 的检查无法验收；会话结束后在途请求仍写入 Git Server。
+  让 Node 的检查无法验收；会话结束后在途请求仍写入 Git Server；停止读取的客户端无限占用已受理回复或让关闭无限等待。
 - 前置状态：两个会话各有自己的 socket；socket 目录为 `0711`，socket 为 `0666`。
 - 触发：工作负载 UID 与另一个 UID（如 `nobody`）分别连接 socket；列出 socket 目录；`EndSession` 被接受后或会话结束后连接；
-  同一会话并发两个请求；请求中夹带执行 ID 或地址；Node 重启。
+  同一会话并发两个请求；未读回复积压达到 4 条；关闭时回复写出停滞；请求中夹带执行 ID 或地址；Node 重启。
 - 必须成立：请求只归属于创建该 socket 的会话；另一个 UID 能连上但被 `SO_PEERCRED` 检查以 `forbidden` 拒绝；目录不能列出；
-  `EndSession` 被接受后请求为 `no_session`；关闭时等待在途请求完成后删除 socket；并发请求为 `busy`；未知动词、选项、多余参数与
-  未知字段为 `usage`；启动时只删除 Node 命名的 socket。
-- 禁止结果：请求内容影响会话归属；Node 以外的检查成为唯一拒绝点。
+  `EndSession` 被接受后请求为 `no_session`；每个会话最多 4 条未写完回复，满额时新请求在执行 Git 前为 `overloaded`（退出码 12），
+  读过一条或连接断开后顺序请求恢复；满额且已请求结束或正在关闭时仍为 `no_session`；关闭时先等请求槽位归还，再最多等 5 秒
+  回复写出，超时中止连接并删除 socket；容量未满时并发 Git 请求为 `busy`；未知动词、选项、多余参数与未知字段为 `usage`；连接在完整
+  结果行前关闭（含被关闭期限截断）为 `no_session`；启动时只删除 Node 命名的 socket。
+- 禁止结果：请求内容影响会话归属；Node 以外的检查成为唯一拒绝点；停止读取的客户端让关闭无限等待；满额新请求执行 Git；
+  截断回复被误报为 `internal`。
 - 决策依据：D5，不变量 5。
 
 | 验证义务 | 证据 | 状态 |
@@ -165,8 +178,13 @@ cluster 验收脚本 `cluster/scripts/workspace-git-acceptance.py` 的证据写�
 | 对端 UID 不是工作负载 UID 时为 `forbidden`，且不访问 Git Server；文件系统层不挡连接 | `desktop/apps/ora-node/src/ora_git/tests.rs::socket_refuses_a_peer_other_than_the_workload_user`；cluster 验收“5g” | Covered |
 | socket 目录为 `0711`、不能列出；启动只删除 Node 命名的 socket | `desktop/apps/ora-node/src/ora_git/tests.rs::the_socket_directory_loses_only_the_sockets_an_earlier_node_left`；cluster 验收“5g” | Covered |
 | socket 路径经 `ORA_GIT_SOCKET` 交给 Agent 插件及其子进程 | `desktop/apps/ora-node/src/ora_git/tests.rs::enabled_service_exports_only_the_live_socket` 直接核对环境映射；`desktop/apps/ora-node/tests/standalone/agent_sessions.rs::echo_collaboration_markers_push_through_the_session_socket` 验证真实推送，需 root 显式运行，作者及 HappyAuratus 已本地通过（见上文 #508 评论），不在 CI 运行；cluster“5g”本次未运行 | Covered |
-| `EndSession` 被接受后或会话结束后为 `no_session`，socket 被删除 | `desktop/apps/ora-node/src/ora_git/tests.rs::requests_fail_once_an_end_is_requested`、`::socket_validates_requests_and_closes_with_the_session`；cluster 验收“5f / 执行结束后再推” | Covered |
-| 关闭时拒绝新请求、等待在途请求完成；并发请求为 `busy` | `desktop/apps/ora-node/src/ora_git/tests.rs::closing_waits_for_the_request_in_flight` | Covered |
+| `EndSession` 被接受后或会话结束后为 `no_session`，socket 被删除；满额时仍优先 `no_session` | `desktop/apps/ora-node/src/ora_git/tests.rs::requests_fail_once_an_end_is_requested`、`::socket_validates_requests_and_closes_with_the_session`；cluster 验收“5f / 执行结束后再推” | Covered |
+| 关闭时拒绝新请求、等待在途请求完成；容量未满时并发 Git 请求为 `busy` | `desktop/apps/ora-node/src/ora_git/tests.rs::closing_waits_for_the_request_in_flight` | Covered |
+| 已受理但未写完的回复每会话最多 4 条；满额新请求在执行 Git 前为 `overloaded`（退出码 12），读走一条后恢复；容量未满时 `busy` 只表示并发 Git 请求 | `desktop/apps/ora-node/src/ora_git/tests.rs::pending_replies_are_bounded_and_recover_after_they_drain`、`::sequential_requests_after_a_read_reply_are_not_busy`、`::a_reply_frees_the_slot_before_its_write_completes`；`desktop/apps/ora-git/src/lib.rs::wire_and_exit_codes_are_stable` 核对退出码 12 | Covered |
+| 连接断开后释放待写回复许可并恢复接受请求 | `desktop/apps/ora-node/src/ora_git/tests.rs::disconnecting_before_a_reply_frees_the_pending_reply_permit` | Covered |
+| 满额且 socket 正在关闭时返回 `no_session` | `desktop/apps/ora-node/src/ora_git/tests.rs::closing_refuses_requests_at_full_capacity_as_no_session` | Covered |
+| 关闭时先等请求槽位归还包括在途 Git，再最多等 5 秒回复写出，超时中止写回复的连接、删除 socket 并归还许可 | `desktop/apps/ora-node/src/ora_git/tests.rs::close_ends_a_stalled_reply_after_its_deadline`、`::a_reply_frees_the_slot_before_its_write_completes`、`::closing_waits_for_the_request_in_flight` | Covered |
+| 连接在完整结果行前关闭（包括回复被关闭期限截断）报告 `no_session`，完整但格式错误的行仍报告 `internal` | `desktop/apps/ora-git/src/lib.rs::truncated_reply_lines_are_a_closed_session` 只覆盖截断行；完整但格式错误的行没有直接测试 | Partial |
 | 未知动词、选项、多余参数为 `usage`（退出码 2） | `desktop/apps/ora-git/src/lib.rs::fixed_verbs_parse`、`::anything_else_is_a_usage_error`、`::wire_and_exit_codes_are_stable`；cluster 验收“5b / 写别人的分支” | Covered |
 | socket 无法创建时会话以 `agent_failed{ora_git_unavailable}` 结束 | 无直接测试 | Missing |
 | 请求超过 4 KiB 被拒 | 无直接测试 | Missing |

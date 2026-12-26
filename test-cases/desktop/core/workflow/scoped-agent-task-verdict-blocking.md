@@ -1,6 +1,6 @@
 # 循环内自动 Agent 任务判定阻塞核心用例
 
-本文件是[循环内自动 Agent 任务判定阻塞决策](../../../../decisions/desktop/core/workflow/20261222-scoped-agent-task-verdict-blocking.md)的核心验证义务。ADR 为 `approved`。现有根级判定、普通作用域重试、局部调试及容器测试是复用基础；新增组合义务尚待产品直接验证，证据状态如表所示。
+本文件是[循环内自动 Agent 任务判定阻塞决策](../../../../decisions/desktop/core/workflow/20261222-scoped-agent-task-verdict-blocking.md)的核心验证义务。ADR 为 `implemented`。直接证据固定于已合并的 Desktop 实现版本，按各项义务分别记录完整、部分或缺失的验证。根级或普通容器用例只作为其实际证明的相邻规则证据，尚缺的区域组合验证在对应行明确列出。
 
 ## Scoped Task Verdict Configuration Must Fail Closed Across Versions
 
@@ -29,9 +29,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V01 真实编辑器、codec/transfer、发布/启动与 mock 的合法形状一致 | 尚无直接行为证据 | `Missing` |
-| V02 旧配置、新版本门禁、旧客户端显式拒绝和根级 v5/v7 回归 | 尚无直接行为证据 | `Missing` |
-| V32 旧版二进制打开已停靠区域运行失败关闭，候选证据保全；升级后按既有失败恢复契约处理 | 尚无直接行为证据 | `Missing` |
+| V01 真实编辑器、codec/transfer、发布/启动与 mock 的合法形状一致 | [v8 编辑/关闭回退](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/features/workflow-editor/workflow-agent-completion-fields.test.tsx#L94)；[两容器图门禁](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/application/src/workflow_run/engine/loop_graph/tests.rs#L32)；[mock 根级 v5 正规化与带归属标记的 Agent v8 版本校验](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/workflow-mock/tests/agent-completion.test.ts#L260)；[带归属标记的 Agent v8 配置 transfer 往返](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L346)；[真实 foreach v8 启动](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L239)。缺合法 foreach/while 容器整图的 mock 校验和 transfer 往返，以及真实界面连续编辑、发布到启动的端到端串联。 | `Partial` |
+| V02 旧配置、新版本门禁、旧客户端显式拒绝和根级 v5/v7 回归 | [低版本与区域交互拒绝](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/application/src/workflow_run/engine/loop_graph/tests.rs#L32)；[根级 v7 交互门禁](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/application/src/workflow_run/engine/agent_config.rs#L863)；[未知版本拒绝及 v8 解析](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/application/src/workflow_run/engine/agent_config.rs#L878)。缺旧二进制显式拒绝的直接验证。 | `Partial` |
+| V32 旧版二进制打开已停靠区域运行失败关闭，候选证据保全；升级后按既有失败恢复契约处理 | [历史 Backend 跨版本降级打开、候选/文件/checkpoint 保全及升级后 Keep resume 恢复（`ignored` 试验，以旧提交 `92344056e` 真实 `Backend::open` 两次读取）](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L438)。未覆盖旧版完整 Desktop shell 且不随单版本 CI 自动运行，按实保留 `Partial`。 | `Partial` |
 
 ### 决策依据
 
@@ -64,9 +64,9 @@ foreach/while 各含一个启用 failureBlock 的自动 Agent、依赖其输出�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V03 foreach/while 使用同一宿主协议和候选快照验证 verdict 通过、失败和缺失；非法回报及重试后用旧尝试 token 的迟到回报均被拒绝，当前判定保持原值 | 尚无直接行为证据 | `Missing` |
-| V04 语义失败与技术失败/输出契约/failBranch 分流且候选隔离 | 尚无直接行为证据 | `Missing` |
-| V05 不依赖该节点的活动分支按既有调度策略推进 | 尚无直接行为证据 | `Missing` |
+| V03 foreach/while 使用同一宿主协议和候选快照验证 verdict 通过、失败和缺失；非法回报及重试后用旧尝试 token 的迟到回报均被拒绝，当前判定保持原值 | [foreach 真实宿主通过、失败、`blockedOutcome` 候选快照断言与旧 token/非法报文拒绝](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L239)；[while 同契约与候选快照断言](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L244)；[两容器 missing、再次停靠及旧 token 拒绝](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L249)。 | `Covered` |
+| V04 语义失败与技术失败/输出契约/failBranch 分流且候选隔离 | [两容器失败判定与缺判定不走 failBranch、不耗技术重试且拒绝非法候选 force](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict/failure_paths.rs#L71)；[两容器会话技术失败与通过但非法结构化输出走 failBranch 并在同位置恢复](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict/failure_paths.rs#L144)；[两容器 missing 隔离技术重试预算](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L249)。 | `Covered` |
+| V05 不依赖该节点的活动分支按既有调度策略推进 | [foreach/while 停靠后独立就绪分支继续调度完成且不释放依赖后继](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_concurrency_gates.rs#L192)；[根级停靠后独立分支继续](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/transitions.rs#L696)。 | `Covered` |
 
 ### 决策依据
 
@@ -99,11 +99,11 @@ foreach 第 2 项与 while 第 2 轮分别已经稳定阻塞，保留已完成�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V06 foreach/while 直接和附提示重试，保留当前未结算位置及新 token | 尚无直接行为证据 | `Missing` |
-| V07 再次阻塞与随后技术自动重试保留链、预算与提示 | 尚无直接行为证据 | `Missing` |
-| V08 合法 force、输出契约不合法拒绝及完整审计 | 尚无直接行为证据 | `Missing` |
-| V09 重试/force 并发、旧点击、失效 owner/scope/归档与调试栅栏拒绝 | 尚无直接行为证据 | `Missing` |
-| V10 提交后派发失败收口，不滞留无执行者 Running | 尚无直接行为证据 | `Missing` |
+| V06 foreach/while 直接和附提示重试，保留当前未结算位置及新 token | [foreach 附提示重试、新旧 token 唯一与旧 token `stale_attempt`](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L239)；[while 附提示重试、新 token 与原 scope 保留](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L244)；[两容器直接重试保持项或轮位置且物理 token 独立](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L249)。 | `Covered` |
+| V07 再次阻塞与随后技术自动重试保留链、预算与提示 | [两容器先耗尽预算再重复停靠、附提示人工重试后接续技术自动重试（保留链、重置预算与提示注入）](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_verdict_gates_tests.rs#L83)；[人工重试替换隔离单测](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/operations/blocked_retry.rs#L84)。 | `Covered` |
+| V08 合法 force、输出契约不合法拒绝及完整审计 | [两容器合法 force 及完整 `completion_forced` 审计对象断言](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_concurrency_gates.rs#L192)；[两容器非法业务输出候选拒绝 force（`WorkflowNodeIncomplete`）](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict/failure_paths.rs#L71)。 | `Covered` |
+| V09 重试/force 并发、旧点击、失效 owner/scope/归档与调试栅栏拒绝 | [两容器并发双重试与重试/force 竞争仅放行其一且无重复活动尝试](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_concurrency_gates.rs#L315)；[停止中调试栅栏与归档/删除工作流拒绝 retry 与 force](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_concurrency_gates.rs#L385)；[已提交退出意图拒绝 retry/force](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3370)；[陈旧位置与同项失败拒绝重试](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3171)。 | `Covered` |
+| V10 提交后派发失败收口，不滞留无执行者 Running | [foreach 替换提交后冻结图不可读失败关闭无派发](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/retry_composite_tests.rs#L981)；[while 替换提交后轮次不可读失败关闭无派发](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/retry_review_tests.rs#L337)；[while 公开 Backend `AFTER INSERT` 派发故障 E2E 收口与证据保全](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L336)。 | `Covered` |
 
 ### 决策依据
 
@@ -136,9 +136,9 @@ foreach 第 2 项与 while 第 2 轮分别已经稳定阻塞，保留已完成�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V11 fail/continue 下阻塞不结算、前缀和同项已完成成员保留 | 尚无直接行为证据 | `Missing` |
-| V12 释放后当前项恰好一次收集、后续项推进及旧值隔离 | 尚无直接行为证据 | `Missing` |
-| V13 同项未处理失败前后两种顺序、取消停靠保全证据、普通 Running 排空后 fail/continue；无收集目标与越界已开始项按原策略结算 | 尚无直接行为证据 | `Missing` |
+| V11 fail/continue 下阻塞不结算、前缀和同项已完成成员保留 | [fail/continue 下第二项账本未结算、前项保留与同项 `Condition` 分支决定保留且 `resume` 不越过停靠](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L113)；[同一项身份与停靠资格](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3171)。 | `Covered` |
+| V12 释放后当前项恰好一次收集、后续项推进及旧值隔离 | [fail/continue 阻塞释放后精确收集值、重复回报隔离与后续项推进](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L113)；[两项依序推进 E2E](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L239)。 | `Covered` |
+| V13 同项未处理失败前后两种顺序、取消停靠保全证据、普通 Running 排空后 fail/continue；无收集目标与越界已开始项按原策略结算 | [fail/continue 同项失败取消停靠保全顶层 `file_changes`、在途 `Running` 兄弟排空后一次结算及下游收集目标未运行组合](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L201)；[同项失败与判定先后、陈旧重试拒绝](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3171)；[越界已开始项](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/debug_tests/foreach/boundaries/parallel.rs#L186)。 | `Covered` |
 
 ### 决策依据
 
@@ -171,9 +171,9 @@ foreach 第 2 项与 while 第 2 轮分别已经稳定阻塞，保留已完成�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V14 while 保留已完成轮与活动 scope，重试/force 后正常反馈推进 | 尚无直接行为证据 | `Missing` |
-| V15 最后一轮等待不触发上限，重复回报仅一次结算及导出 | 尚无直接行为证据 | `Missing` |
-| V16 loopExit 与等待并存时撤销阻塞、冻结合法输出并完成清理 | 尚无直接行为证据 | `Missing` |
+| V14 while 保留已完成轮与活动 scope，重试/force 后正常反馈推进 | [while 第二轮重试前后核对结构化 `LoopRoundExecutionState`、分支事实、carried values、feedback 与命名输出](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L341)；[首轮重试、次轮 force 与 scope 保留 E2E](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L244)。 | `Covered` |
+| V15 最后一轮等待不触发上限，重复回报仅一次结算及导出 | [最后一轮停靠后 `resume` 不提前结算、覆盖 fail/succeed 两种上限策略且重复回报仅结算导出一次](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L463)；[最后一轮先等人工 force 后成功 E2E](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L244)。 | `Covered` |
+| V16 loopExit 与等待并存时撤销阻塞、冻结合法输出并完成清理 | [while 阻塞与 `loopExit` 并存撤销停靠、保全顶层 `file_changes`、冻结退出输出并完成清理](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_ledger_round_tests.rs#L549)；[while 阻塞重试与退出意图的候选保全](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3313)。 | `Covered` |
 
 ### 决策依据
 
@@ -206,12 +206,12 @@ while owner Running 被误当作仍有进程而整图失败，或使用过宽豁
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V17 foreach 停靠跨重启/重复重启，保留项及账本并可重试；根级自动阻塞或交互等待时独立已就绪分支继续且旧尝试不重发 | 尚无直接行为证据 | `Missing` |
-| V18 while 停靠跨重启/重复重启，保留活动 scope、按既有调度推进无依赖就绪节点并可重试 | 尚无直接行为证据 | `Missing` |
-| V19 foreach 同项普通中断 + 阻塞原子取消并保全候选，无需人工释放，fail/continue 恰好一次收口 | 尚无直接行为证据 | `Missing` |
-| V20 while/外层真实 Running 中断失败并保全阻塞证据，原 resume 语义 | 尚无直接行为证据 | `Missing` |
-| V21 与脚本退避、debug fence/重放、pending loopExit 共存的恢复 | 尚无直接行为证据 | `Missing` |
-| V22 损坏或不属于活动位置的 Pending 收口、崩溃点前后幂等 | 尚无直接行为证据 | `Missing` |
+| V17 foreach 停靠跨重启/重复重启，保留项及账本并可重试；根级自动阻塞或交互等待时独立已就绪分支继续且旧尝试不重发 | [foreach 重复 sweep/resume 保留项、账本与派发不变并支持重启后人工重试](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L129)；[根级交互等待经 `reconcile_running_workflow_runs` 仅派发独立就绪分支且不重发旧交互尝试](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_termination_tests.rs#L160)；[重开后端保留 foreach 第二项并 force E2E](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L239)；[根级自动阻塞恢复独立就绪分支](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/engine.rs#L532)。 | `Covered` |
+| V18 while 停靠跨重启/重复重启，保留活动 scope、按既有调度推进无依赖就绪节点并可重试 | [while 重复 sweep/resume 保留活动轮与派发不变并支持重启后人工重试](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L129)；[while 活动轮停靠经 `reconcile_running_workflow_runs` 仅在同 scope 派发独立就绪分支并经 `dispatch_blocked_retry` 收敛](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_termination_tests.rs#L266)；[重开后端保留 while 第二轮 scope E2E](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L244)。 | `Covered` |
+| V19 foreach 同项普通中断 + 阻塞原子取消并保全候选，无需人工释放，fail/continue 恰好一次收口 | [foreach fail/continue 下同项停靠与 Running 兄弟启动中断原子取消、保全顶层 `file_changes` 并一次结算](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L219)；[同项失败两种顺序，停靠取消与重试拒绝](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/db/src/repository_tests.rs#L3171)。 | `Covered` |
+| V20 while/外层真实 Running 中断失败并保全阻塞证据，原 resume 语义 | [while 第 2 轮停靠与 Running 兄弟启动中断失败关闭、保全顶层 `file_changes` 且 `resume_from_failure` 从第 1 轮重开收敛](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L281)；[外层普通中断/重复 sweep 与阻塞证据](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/recovery.rs#L423)。 | `Covered` |
+| V21 与脚本退避、debug fence/重放、pending loopExit 共存的恢复 | [两容器停靠与计划内脚本退避共存重启恢复](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_boot_coexistence_tests.rs#L221)；[调试重放修订 `failureBlock` 与 `StopFailed` 调试栅栏跨重启保留及拒绝](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_boot_coexistence_tests.rs#L387)；[while 停靠与 pending `loopExit` 经 `run_workflow_run_boot_sweep` 重复重启恢复并重发清理](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_boot_coexistence_tests.rs#L662)。 | `Covered` |
+| V22 损坏或不属于活动位置的 Pending 收口、崩溃点前后幂等 | [两容器损坏 Pending 重复 sweep 失败关闭且幂等](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L335)；[foreach 已结算项与 while 已关闭旧轮残留 Pending 重复 sweep 失败关闭且快照幂等](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_termination_tests.rs#L397)；[根级非法 Pending-only 重复 sweep 收口](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/recovery.rs#L392)。缺停靠、替换事务前后的崩溃点矩阵验证。 | `Partial` |
 
 ### 决策依据
 
@@ -244,9 +244,9 @@ foreach 或 while 有候选文件变更及 checkpoint，兄弟可失败、早退
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V23 整图取消/外部分支失败在停靠前后两顺序均正确 | 尚无直接行为证据 | `Missing` |
-| V24 while 同轮失败/loopExit 清理竞争、故障及恢复 | 尚无直接行为证据 | `Missing` |
-| V25 候选文件变更、checkpoint/完整性与迟到回报的安全结算 | 尚无直接行为证据 | `Missing` |
+| V23 整图取消/外部分支失败在停靠前后两顺序均正确 | [foreach/while 整图取消与外部分支失败在停靠前后四种顺序均正确收口、保全顶层 `file_changes` 证据且拒绝陈旧重试](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_cancel_tests.rs#L370)；[取消后迟到回报证据及一次失效广播](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/transitions.rs#L347)。 | `Covered` |
+| V24 while 同轮失败/loopExit 清理竞争、故障及恢复 | [while 同轮兄弟致命失败与 `loopExit` 清理故障 fail-closed、保全顶层 `file_changes`、不发布冻结退出输出、拒绝陈旧重试与重复回调](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_termination_tests.rs#L465)；[撤销停靠后重复启动恢复 `loopExit` 清理，保全候选证据与冻结输出](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_boot_coexistence_tests.rs#L662)。 | `Covered` |
+| V25 候选文件变更、checkpoint/完整性与迟到回报的安全结算 | [两容器取消与外层失败（先停靠/后停靠）均保持 `file_changes_status = "unavailable"` 不被提升，迟到停靠经 `WorkflowRunTransitions` 幂等结算、仅广播 1 次失效且无阻塞提醒](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_recovery_termination_tests.rs#L669)；[中断后候选文件/checkpoint 与实际恢复](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_rollback_tests.rs#L95)。 | `Covered` |
 
 ### 决策依据
 
@@ -268,7 +268,7 @@ foreach 多项、while 多轮，存在前轮失败/成功、当前多次人工/�
 
 ### 必须成立
 
-历史及失败注入归属当前执行位置，跨代次只经明确重放关系；实际链保留最早 checkpoint 与文件差异，人工重试不回滚，破坏性回滚按共同准入/保真/归属检查所有受影响候选，含软删阻塞尝试；归属不足拒绝写文件。
+历史及失败注入归属当前执行位置，跨代次只经明确重放关系或普通恢复的唯一前任 owner 关联。普通恢复的 foreach 仅追溯前任未结算项，while 仅追溯前任同序号的 Failed/Cancelled 轮；实际链保留最早 checkpoint 与文件差异，人工重试不回滚，破坏性回滚按共同准入/保真/归属检查所有受影响候选，含软删阻塞尝试；归属不足拒绝写文件。
 
 ### 禁止结果
 
@@ -279,9 +279,9 @@ foreach 多项、while 多轮，存在前轮失败/成功、当前多次人工/�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V26 foreach/while 当前位置历史和 previous_failure/handoff 隔离，合法重放关联 | 尚无直接行为证据 | `Missing` |
-| V27 人工 keep 重试与后续 resume/debug 共享完整 retry_chain | 尚无直接行为证据 | `Missing` |
-| V28 历史阻塞候选及兄弟/其他运行重叠文件安全拒绝和合法回滚 | 尚无直接行为证据 | `Missing` |
+| V26 foreach/while 当前位置历史和 previous_failure/handoff 隔离，合法重放关联 | [两容器 handoff/失败隔离、`continue` 策略 `resumePredecessorIndex` 限制及拼装提示词注入断言](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_history_rollback_tests.rs#L279)；[已成功恢复的失败不再次注入](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_review_tests.rs#L72)；[旧轮失败隔离](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_review_tests.rs#L136)；[普通恢复的明确前任关联与已处理失败隔离](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_review_tests.rs#L170)；[检查器区分旧 owner](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/state/data/workflow-runs-retry.test.ts#L612)。缺显式调试重放关联的注入验证，以及经过真实执行器的提示词验证。 | `Partial` |
+| V27 人工 keep 重试与后续 resume/debug 共享完整 retry_chain | [两容器 keep 重试保持工作树文件、`WorkflowDebugStore::edit_context`/`preview` 与 `plan_rollback` 共享消费同一 `retry_chain`（基线 `first_chk` 与并集文件差异）并真实回滚](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_history_rollback_tests.rs#L465)；[while 已成功替换的旧链参与回滚计划](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_rollback_tests.rs#L233)。 | `Covered` |
+| V28 历史阻塞候选及兄弟/其他运行重叠文件安全拒绝和合法回滚 | [foreach 退役候选不重叠真实 Git 回滚、重叠场景区分原因并实测 `apply_rollback` 双模式拒绝与 `OperationActive` 调试守卫](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_history_rollback_tests.rs#L615)；[`stopping` 调试栅栏拒绝带 `Checkpoint` 回滚恢复并保全文件](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/crates/backend/src/workflow/run/scoped_history_rollback_tests.rs#L813)；[独立兄弟文件保全](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_rollback_tests.rs#L1401)；[共享工作区其他运行文件保全](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/retry_rollback_tests.rs#L1458)。 | `Covered` |
 
 ### 决策依据
 
@@ -314,10 +314,10 @@ UI 看见容器 Running 无法导航到阻塞项，或旧提醒针对后来的�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| V29 真实 Desktop 编辑—运行—等待—项/轮导航—重试/放行 | 尚无直接行为证据 | `Missing` |
-| V30 运行聚合/通知去重、隐私、终态及读投影 | 尚无直接行为证据 | `Missing` |
-| V31 根级和未启用 failureBlock 的全量回归 | 尚无直接行为证据 | `Missing` |
-| V33 任务阻塞通知绑定原 nodeRunId，迟到/失效及旧通知定位到对应只读历史或运行概览 | 尚无直接行为证据 | `Missing` |
+| V29 真实 Desktop 编辑—运行—等待—项/轮导航—重试/放行 | [foreach Desktop 后端宿主/API E2E](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L213)；[while Desktop 后端宿主/API E2E](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/e2e/tests/desktop/core/session/tests/workflow_agent_completion/scoped_task_verdict.rs#L218)；[通知定位到原项轮](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L488)。缺真实可视 Desktop 编辑、等待、导航、点击重试和放行完整串联。 | `Partial` |
+| V30 运行聚合/通知去重、隐私、终态及读投影 | [运行聚合等待](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/features/workflow-run/loop-round-state.test.ts#L120)；[仅有效 Pending 投影](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/workflow-runtime/src/run-projection.test.ts#L51)；[按 `nodeRunId` 尝试级独立去重](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L559)；[通知隐私及定位](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L614)；[取消后失效广播](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/transitions.rs#L347)；[提交后通知](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/backend/src/workflow/run/transitions.rs#L484)。缺读投影不触发模型或文件扫描的独立负向验证。 | `Partial` |
+| V31 根级和未启用 failureBlock 的全量回归 | [根级原位置重试](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L41)；[根级 missing 恢复和 force](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L112)；[根级能力 opt-in](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L370)；[已批准 head `e912ba6e` 的全量 CI（attempt 2）](https://github.com/ora-space/desktop/actions/runs/50976616350)（Linux/Windows Rust、E2E、Tauri；前端偶发失败重跑后通过，ci-ok 成功）。已合并提交 `05e764ff` 与已批准 head 的 27 个引用源码文件完全一致；该次 CI 对应已批准 head；合并提交自身的 main CI 独立运行。 | `Covered` |
+| V33 任务阻塞通知绑定原 nodeRunId，迟到/失效及旧通知定位到对应只读历史或运行概览 | [通知原尝试定位](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L488)；[原尝试退役回退概览](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L509)；[旧循环/迭代通知无 `nodeRunId` 回退运行概览且不猜测项轮](https://github.com/ora-space/desktop/blob/3dbe159eab12046be7c9730f8b1a3ac164b3fc60/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L528)；[终态退役后回退结果](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L534)；[活跃运行退役后回退概览](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L538)；[原 nodeRunId 与旧载荷兼容](https://github.com/ora-space/desktop/blob/05e764ff64db45c634b1a162e94349049f561ae0/crates/contracts/src/app_event.rs#L321)。 | `Covered` |
 
 ### 决策依据
 

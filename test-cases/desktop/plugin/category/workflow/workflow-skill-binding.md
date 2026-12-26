@@ -14,6 +14,11 @@ cloud 侧适配及证据由独立的 cloud 决策和用例承接。
 [`777e914e`](https://github.com/ora-space/desktop/commit/777e914ead811af265d0ae920d811e30d72862b7)；导入结果窗口改用它之后的前端在
 desktop#994 的提交 [`0f23fbd3`](https://github.com/ora-space/desktop/commit/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6)。
 
+本地 Skill 重新导入恢复原 Catalog ID 与失效绑定修复依据
+[本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)（desktop 范围
+`implemented`）。证据固定在 desktop#1140 的合并提交
+[`1d1b690e`](https://github.com/ora-space/desktop/commit/1d1b690e179393f88d482451685617f4d8e115af)。
+
 ## Editor Must Bind New Skill Selections By Catalog ID
 
 ### 风险
@@ -537,3 +542,186 @@ Skill，又会执行错误的说明。
 
 - [跨来源同名 Skill 导入智能收敛与工作流裸名称歧义一键消歧](../../../../../decisions/desktop/plugin/category/workflow/20261217-skill-import-convergence-and-workflow-disambiguation.md)
   D1、D3、D4 与不变量 1、4、5、6、7、8。
+
+## Local Skill Reimport Must Restore Retired Local Catalog Identity
+
+### 风险
+
+删除本地 Skill 后再导入同名本地 Skill 如果生成新 UUID，已有工作流图、发布快照和冻结运行会静默断链；如果错误恢复插件记录、更早删除的记录或目录中断恢复不完整，则会破坏身份唯一性、插件占用保护或包目录一致性。
+
+### 前置状态
+
+- 本地库中存在同名 Skill 的已软删除记录（单条与多条，`updated_at` 不同），以及同名插件 Skill 记录；另有当前可见的本地 Skill 与修改过内容的新导入压缩包。
+- 同名正式目录下分别存在完整残留包与零散残留文件；另准备目录交换后、数据库写入前中断的日志状态，以及数据库已提交后的状态。
+- 准备重命名导入与 Skills 设置页新建同名本地 Skill 的入口。
+
+### 触发
+
+1. 删除同名本地 Skill 后重新导入同名本地 Skill（覆盖 `Ready` 与 `plugin_conflict` 下选择 `import_local` 两条路径），分别导入相同内容、不同内容与含多条已删除记录的状态。
+2. 通过重命名导入生成一个与已删除记录同名的新名称；在 Skills 设置页新建同名本地 Skill。
+3. 在目录交换后、数据库写入前制造进程中断，再触发启动协调；另制造数据库已提交状态。
+4. 导入压缩包同时与已安装插件同名时，分别走仅接受 `import_local` 与保留插件占用保护的路径。
+
+### 必须成立
+
+- 同名按 ASCII 大小写不敏感匹配；重新导入恢复最近一条已删除同名本地记录（`updated_at DESC, id DESC`）的 Catalog ID 与 `created_at`，推进 `updated_at` 并恢复为可见；多条已删除记录中更早的记录仍保持已删除。
+- 内容与旧包不同也恢复原 Catalog ID，与覆盖导入一致；已有工作流、已发布快照与冻结运行继续指向原 ID 并读取新内容。
+- 只匹配 `origin` 为本地 Skill 的已删除记录，不恢复插件记录；设置页新建同名本地 Skill、或重命名导入得到的新名称，即使与已删除记录同名也生成新 ID。
+- 已删除记录不拥有目录：完整残留同名包被接管替换，残留文件随旧目录整体移入备份位置而不混入新包，交换日志记为无可见 owner；数据库仍软删除时启动协调还原原包备份并清理新目录，数据库已提交时保留新包并清理备份。
+- 插件同名占用保护、写操作锁与失败回滚保持有效。
+
+### 禁止结果
+
+- 删除后重新导入同名本地 Skill 仍生成新 UUID，或恢复更早删除的记录/插件记录。
+- Skills 设置页新建或重命名导入复用了已删除记录的 ID。
+- 中断恢复后丢失原包备份、同时保留新包与旧备份，或残留文件混入新包。
+- 破坏插件同名占用保护或并发写锁语义。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 删除后重新导入（`Ready` 与 `plugin_conflict` 的 `import_local`）恢复最近一条同名已删除本地记录的 ID、`created_at` 并推进 `updated_at`；多条记录只恢复最近一条，ASCII 大小写不敏感 | [DB 恢复最近已删除本地记录并大小写不敏感](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/db/src/repository_tests.rs#L184)；[两条已删除记录恢复最近一条、保留 `created_at` 并推进 `updated_at`](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L922)；[`plugin_conflict` 选择 `import_local` 恢复原 ID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L2469) | `Covered` |
+| 内容不同仍恢复原 ID；不恢复插件记录；设置页新建与重命名导入即使同名也生成新 ID | [修改内容后仍恢复原 ID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L922)；[不恢复插件记录](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/db/src/repository_tests.rs#L184)；[设置页新建同名生成新 ID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/db/src/repository_tests.rs#L80)（该用例的新 ID 由测试自行传入，只证明已删除的名称可以再用）。尚缺重命名导入的新名称与已删除记录同名时生成新 ID 的直接断言（当前由 `import_new` 的新名称分支保证） | `Partial` |
+| 已删除记录不拥有目录：完整/残留同名目录按无主包处理，无可见 owner 交换日志；目录交换后数据库写入前中断还原原备份，提交后保留新包并清理备份；插件占用保护与回滚不变 | [接管完整残留同名包](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L2999)；[交换日志记无可见 owner](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L3035)；[写入前中断恢复原包](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/skill_reconciliation.rs#L990)；[提交后保留新包并清理备份](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/skill_reconciliation.rs#L1055)；[插件抢占后回滚恢复旧目录](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/skill_import/tests.rs#L2510)。尚缺成功恢复后残留文件未混入新包、整体移入备份位置的最终目录内容断言 | `Partial` |
+
+### 决策依据
+
+- [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)
+  D1 与不变量 1–3。
+
+## Stale Local Bindings Must Display Names And Provide Editor Recovery
+
+### 风险
+
+启动与运行页如果继续展示旧本地 UUID，用户无法识别需要恢复哪个 Skill；编辑器或依赖检查如果漏掉禁用、未连线节点或无法识别导入报告中的旧 UUID，用户只能手工排查；解析层一旦回落到同名 Skill，会破坏精确绑定与不变量。
+
+### 前置状态
+
+- 工作流图（草稿或已发布快照）中存在多个已软删除本地 Skill 的旧 Catalog ID 绑定，分布在启用绑定、禁用绑定、未连线备用 Agent 节点及迭代区域中；当前存在同名可用本地 Skill，也分别准备同名本地 Skill 不可用、缺失的场景。
+- 图内同时存在 `local:<名称>` 引用、`plugin:` 引用、未删除的精确 Catalog ID 与其他缺失引用。
+- 导入报告包含可替换为同名插件 Skill 的本地旧 Catalog ID 引用（含多个候选与唯一候选），并准备重新读取的 `localSkillNamesForExport`。
+
+### 触发
+
+1. 创建运行或续跑命中已删除本地 Skill 的旧 Catalog ID，或命中不可用本地 Skill；检查运行页与错误提示。
+2. 调用 `inspect_workflow_skill_ambiguities` 检查整图，并在编辑器检查器查看旧本地绑定、点击「更新为当前本地 Skill」。
+3. 在导入报告的插件替换二次校验中替换旧本地 Catalog ID 引用并确认发布。
+
+### 必须成立
+
+- `workflow_skill_not_found` 携带可选 `localSkillName`；对命中本地记录（含已软删除记录）或 `local:<名称>` 的引用，界面统一显示「名称（本地）」，不暴露原始 UUID；后端预检与解析规则不变，精确 ID 不回落同名。
+- `inspect_workflow_skill_ambiguities` 的 `staleLocalSkills` 从整张原始工作流文档读取绑定（包含禁用绑定与未连线、不参与执行的备用 Agent 节点），报告旧本地 Catalog ID、受影响节点与当前同名（ASCII 大小写不敏感）可用本地候选。
+- 编辑器将旧本地 UUID 显示为「名称 · 本地 · 需更新」；检查器提供一次点击的「更新为当前本地 Skill」，覆盖整张图中所有该旧引用（含禁用绑定），作为一步 Undo，不改动其他图字段；无可用同名本地 Skill 时沿用本地缺失的导入与插件替换入口。
+- 导入报告的插件替换二次校验传入重新读取的 `localSkillNamesForExport`，可识别旧本地 UUID 并完成替换发布；多个候选时仍由用户确认。
+
+### 禁止结果
+
+- 启动错误、运行页或编辑器把旧本地 Catalog ID 当作原始 UUID 直接展示。
+- 只扫描可执行图或启用绑定，遗漏禁用或未连线备用 Agent 节点。
+- 一键更新漏改写节点、改动其他图字段，或将撤销拆成多步。
+- 精确 Catalog ID 缺失时回落到同名其他 Skill。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| `workflow_skill_not_found` 对本地旧 ID 与 `local:` 引用携带 `localSkillName`，界面显示「名称（本地）」且不暴露 UUID；其他精确 ID 不回落 | [不可用与已删除本地 ID 携带名称](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L167)；[`local:` 引用携带名称](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L231)；[精确 ID 不回落同名](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L311)；[`local:` 显示本地名称](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/i18n/contract-error.test.ts#L265)；[旧本地 ID 显示名称且不暴露 UUID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/i18n/contract-error.test.ts#L285)；[续跑错误显示本地名称与节点定位](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221) | `Covered` |
+| `staleLocalSkills` 覆盖整份工作流文档（含禁用与未连线 Agent），报告旧引用、受影响节点与同名可用本地候选（ASCII 大小写不敏感） | [含禁用绑定与候选的整图检查](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L513)；[未连线备用 Agent 节点也在范围](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L604)。尚缺检查层候选同名匹配大小写不同的直接断言（DB 删除记录查找的大小写不敏感由 DB 用例覆盖） | `Partial` |
+| 编辑器显示「名称 · 本地 · 需更新」，一键更新覆盖整图全部旧引用（含禁用绑定）、算一步 Undo、不改动其他图字段；无可用候选时保留导入/插件替换入口 | [旧 UUID 显示「名称 · 本地 · 需更新」](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L110)；[一键更新按钮覆盖多节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-node-replacement.test.tsx#L51)；[禁用与重复绑定一起改写并保留状态](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L185)；[无可用同名本地 Skill 回到导入入口](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-node-replacement.test.tsx#L64)；[不可用时给出提示与插件替换](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-node-replacement.test.tsx#L71)；[插件候选用名称不用旧 UUID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-skill-node-replacement.test.tsx#L92)；[检查器替换为一步撤销](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L5400)。尚缺编辑器集成用例直接点击旧本地 UUID 的「更新为当前本地 Skill」并断言一步 Undo 与未改动其他图字段（撤销用例走与旧 ID 共用的 `replaceMissingSkill` 路径） | `Partial` |
+| 导入报告插件替换二次校验传入 `localSkillNamesForExport`，可识别并替换旧本地 UUID 引用，多候选仍确认 | [旧本地 UUID 经插件替换并发布](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L6351)；[多候选需选择且确认前不发布](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L6431)；[交由后端单次改写发布](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L6409) | `Covered` |
+
+### 决策依据
+
+- [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)
+  D2 与不变量 1、4。
+
+## New Run Must Auto-Repair Stale Local Bindings Only On Safe Baseline
+
+### 风险
+
+未经确认的自动改写与发布如果条件过宽，会覆盖草稿中未发布的改动或发布包含其他缺失/歧义的版本；如果只改写部分旧引用，会留下不可启动的图；与裸名称歧义并存时如果试图自动修复或跳过弹窗，会改变既有消歧行为并留下未处理的歧义节点。
+
+### 前置状态
+
+- 工作流目标为当前最新发布快照，草稿与其一致（或仅顶层 `viewport` 不同）；整份工作流文档中所有旧本地绑定都有唯一可用的同名本地 Skill，且另有启用/禁用/未连线节点绑定旧本地 ID。
+- 分别准备不满足条件的图：草稿存在未发布改动、目标为历史快照、某个旧本地绑定（含禁用或未连线）缺少候选/候选不唯一/不可用、失败引用不是旧本地绑定、改写后图仍存在其他缺失/不可用/歧义/调用名冲突 Skill。
+- 分别准备旧本地绑定与裸名称歧义（有可用候选与无可用候选）、以及多 Skill 插件歧义并存的图（旧本地绑定含禁用或未连线节点）。
+- 准备新版本发布成功但随后启动因其他原因失败的状态。
+
+### 触发
+
+1. 新建运行命中旧本地绑定，分别在全部安全条件满足与逐项不满足上述条件时检查改写、发布与编辑器引导。
+2. 在旧本地绑定与裸名称歧义或多 Skill 插件歧义并存时新建运行（包含预检先报 `workflow_skill_ambiguous` 与先报 `workflow_skill_not_found` 两种入口）。
+3. 在改写前让候选失效、让基线变化或让完整 Skill 预检失败。
+4. 让改写发布事务成功但后续启动失败，再重试启动。
+
+### 必须成立
+
+- 仅当同时满足：本次为新建运行（非续跑/重启）、目标为当前最新发布快照、草稿按既有口径（忽略顶层 `viewport`）与发布快照一致、整份工作流文档中所有旧本地绑定均有唯一可用同名本地 Skill、触发失败的 `workflow_skill_not_found` 的 `skillId` 命中 `staleLocalSkills`、且改写后通过完整 Skill 预检（含歧义、缺失/不可用、调用名冲突）时，才自动改写、原子发布并启动，随后给出非阻塞提示。
+- 旧引用改写为当前同名本地 Skill 的 Catalog ID（不是 `local:<名称>`），保留启用状态；同一节点因此重复的绑定按共用操作合并；单事务原子完成，基线冲突或任一条件不满足都不改写草稿、不发布，按名称说明原因（不暴露 UUID）并在编辑器定位受影响节点。
+- 条件 4 覆盖整份工作流文档（含禁用与未连线节点），任一旧绑定缺少唯一可用候选即阻止自动修复，确保不发布仍含失效引用的版本。
+- 与裸名称歧义或多 Skill 插件歧义并存时：不自动修复、不打开消歧弹窗、不调用改写发布，直接引导前往编辑器并定位全部受影响节点（旧本地绑定节点与歧义节点并集）。
+- 新版本发布成功后若启动因其他原因失败，保留新版本且重试不重复发版；旧快照不可变。
+
+### 禁止结果
+
+- 非新建运行、历史快照、草稿有未发布改动、候选缺失/不唯一/不可用、失败引用不是旧本地绑定、存在其他缺失/歧义/调用名冲突时仍自动改写或发布。
+- 仅改写部分旧引用，或把旧本地绑定改写为 `local:<名称>`。
+- 与裸名称歧义或多 Skill 插件歧义并存时弹出消歧弹窗、执行自动修复或只定位部分节点。
+- 发布成功但启动失败后重试再次发布新版本。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 安全基线全满足时自动改写全部旧本地绑定为当前 Catalog ID、保留启用状态并合并重复绑定、单事务发布并启动，给出非阻塞提示；改写不改变其他字段值 | [安全基线自动改写、发布并按新快照启动](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L106)；[多旧 ID 全部纳入改写计划](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L52)；[后端单事务发布保留其他数字与旧快照不可变](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L239)；[后端改写合并重复绑定、保留启用状态且不改其他字段](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/application/src/workflow/skill_rewrite.rs#L398) | `Covered` |
+| 草稿不一致、历史快照、旧绑定（含禁用/未连线）缺失或不唯一/不可用、失败引用非旧本地、其他 Skill 缺失/不可用/调用名冲突时，不写入不发布，按名称说明原因并定位节点 | [草稿、历史快照、缺失或不可用候选与歧义不自动修复](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L82)；[阻塞原因按名称说明且不暴露 UUID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L161)；[草稿分叉不改写不发布并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L217)；[失败引用非旧本地保持原错误](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L290)；[完整预检发现另一缺失 Skill 不发布](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L322)；[缺失同名本地 Skill 按名称说明且不暴露 UUID](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L365)；[后端完整预检拒绝改写](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L712)；[后端基线、候选与预检失败不写入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L335)。尚缺禁用或未连线旧绑定缺失阻止自动修复的独立界面断言，以及改写入口对调用名冲突的独立断言（预检冲突由 `resolve_graph` 既有用例覆盖） | `Partial` |
+| 与裸名称歧义或多 Skill 插件歧义并存时，不自动修复、不开消歧弹窗，直接引导编辑器并定位旧本地节点与歧义节点并集 | [并存时不自动修复不弹窗并定位并集](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L406)；[歧义复查消失仍不自动修复](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-run-dialog.test.tsx#L478)；[共存原因与不自动修复判断](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L161)；[多 Skill 插件歧义时不自动修复](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L82)。尚缺多 Skill 插件歧义与旧本地绑定并存时，不弹窗、引导编辑器并定位节点并集的直接界面断言。 | `Partial` |
+| 发布成功但启动失败时保留新版本，重试直接使用新快照且不重复发版；旧快照不可变 | [旧快照不可变](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L239)；[发布后启动失败重试复用新快照且不重复发版（共享改写发布的消歧弹窗路径）](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/workflow-skill-disambiguation-dialog.test.tsx#L81)。尚缺旧本地自动修复路径发布成功后启动失败提示与再次创建重试不重复发版的直接断言 | `Partial` |
+
+### 决策依据
+
+- [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)
+  D3 与不变量 5。
+
+## Frozen Run Resume Must Keep Exact Binding And Explain Local Recovery
+
+### 风险
+
+冻结运行如果在续跑或重启时自动切换到新的同名本地 Skill，会违反冻结语义并让旧运行静默执行不同内容；续跑提示如果不区分同名本地 Skill 的当前状态，会把必须启动新运行的场景误报为重新导入即可继续，或把可恢复的运行误导为必须放弃重开。
+
+### 前置状态
+
+- 已创建的冻结运行绑定了已软删除本地 Skill 的旧 Catalog ID，运行处于可续跑或可重启状态。
+- 分别准备以下 Skill 目录状态：存在同名但 Catalog ID 不同的可用本地 Skill；没有同名本地 Skill；同名本地 Skill 就是冻结 ID 但不可用；冻结 ID 是更早删除的同名记录（最近删除记录是另一条）且尚未重新导入、以及重新导入后恢复为另一个 ID。
+
+### 触发
+
+在以上各目录状态下，分别触发续跑或重启冻结运行。
+
+### 必须成立
+
+- 冻结运行始终按精确 Catalog ID 解析，命中已删除本地 Skill 旧 ID 时不自动切换到其他 ID，也不改写冻结绑定。
+- 存在同名但不同 Catalog ID 的本地 Skill 时（含重新导入后恢复出另一个 ID），提示「不会自动切换，请在编辑器更新节点后启动新运行」，并把受影响节点定位到编辑器。
+- 当前没有同名本地 Skill，或同名本地 Skill 就是同一个 ID 但不可用，且冻结 ID 非更早删除记录时，提示重新导入同名本地 Skill 后继续本次运行。
+- 冻结 ID 是更早删除的同名记录时，首次续跑因错误契约不含已删除历史仍提示重新导入；重新导入恢复另一个 ID 后，再次续跑转为上述「不同 ID」提示并定位节点启动新运行。
+
+### 禁止结果
+
+- 冻结运行改用新的 Catalog ID 启动或改写冻结绑定。
+- 存在不同 ID 的同名本地 Skill 时，仍误导用户「重新导入即可继续本次运行」。
+- 续跑或重启提示中暴露原始 UUID。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 冻结运行续跑/重启始终按精确 Catalog ID，不自动切换，也不改写冻结绑定 | [启动预检按精确 ID 拒绝已删除或不可用本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L167)；[精确 ID 不回落同名本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L311)；[续跑报错保留旧 ID 语义并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)。尚缺冻结回执绑定已删除的本地 Catalog ID、同时存在不同 ID 的同名本地 Skill 时，续跑与重启被拒绝且冻结绑定不变的直接断言（现有冻结回执用例覆盖的是已卸载的插件 Skill） | `Partial` |
+| 存在不同 ID 同名本地 Skill 时提示不自动切换并定位编辑器节点；无同名本地 Skill 或同 ID 不可用时提示重新导入同名本地 Skill 后继续本次运行 | [不同 ID 返回编辑器引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)；[无同名或同 ID 不可用返回重新导入引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L232)；[续跑弹窗不同 ID 提示与节点定位](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[续跑弹窗缺失或同 ID 不可用提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)。尚缺重启入口（运行工作区 toast 与编辑器动作）的直接界面断言，该入口与续跑共用 `frozenLocalSkillRecovery` | `Partial` |
+| 冻结 ID 是更早删除记录时，首次提示重新导入，导入恢复另一个 ID 后再续跑转为引导编辑器启动新运行 | [缺失分支提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)；[不同 ID 分支引导编辑器并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[判定函数两分支](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)。尚缺从更早删除记录首次续跑到导入恢复另一 ID 后再次续跑的连续用例（契约不暴露已删除历史，两分支由独立用例覆盖） | `Partial` |
+
+### 决策依据
+
+- [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)
+  D4 与不变量 1、6。

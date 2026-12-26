@@ -111,3 +111,51 @@ sink 收到晚到/重复回报。
 ### 决策依据
 
 同上决策 D2 与既有 `WorkflowRunCallback` 串行化契约。
+
+## Agent Startup Must Not Admit A Prompt After Cancellation
+
+### 风险
+
+Agent 尚在等待监管者就绪或等待 `session/new` 返回时，工作流可能被取消、调试重算或 Loop break
+终止。旧尝试若在终态提交后才绑定会话并发送 prompt，会在用户已经离开的运行中继续调用外部模型或修改文件。
+
+### 前置状态
+
+- Agent 节点被实际调度，尚未将拥有首个 prompt 的会话发布到节点行。
+- 可分别阻塞 provider 建会话、关闭会话及退出响应。
+
+### 触发
+
+在该节点启动时取消整个 run、调试确认替换节点，或从 Loop 中退出。另需覆盖 Loop break 先提交、
+整次取消后提交，以及关闭响应迟到或被拒绝的情况。
+
+### 必须成立
+
+- 首个 owning prompt 的绑定与取消共用同一 per-run 串行门；取消先提交时不得出现 `session/prompt`。
+- 已交付的建会话请求仍由原 driver 负责清理；关闭确认或原进程退出是停稳证据。
+- 未确认隔离时保留相应的恢复门禁，迟到的原代次证据可以解除门禁。
+- 节点自身的启动失败及时报告原始失败原因。
+- 原 provider 已隔离但本地会话清理暂时失败时，继续重试本地清理并保留原隔离证据。若本地会话已由其他删除操作软删，清理可以幂等结算并释放恢复门禁。
+
+### 禁止结果
+
+- 取消提交后仍向 provider 发出首个 prompt。
+- 把删除本地未发布会话或其他代次退出当作原会话停稳。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+|---|---|---|
+| 普通取消与调试确认在建会话未完成时阻止旧 prompt | [late_provider_close_releases_the_original_cancel_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L13)、[editing_a_worker_during_session_new_waits_for_isolation](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L356) | Covered |
+| Loop break 与整次取消重叠，共用实际启动回执 | [loop_break_stops_a_member_during_session_new](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L454)、[whole_run_cancel_inherits_loop_break_startup_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L460) | Covered |
+| 关闭晚到、超时或拒绝时等待原代次确认 | [late_provider_close_releases_the_original_cancel_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L13)、[cancelled_startup_waits_for_exit_after_provider_rejects_cleanup](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L136)、[cancelled_startup_waits_for_exit_after_provider_close_timeout](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L148) | Covered |
+| 节点自身启动失败及时报告原始原因 | [setup_failure_is_reported_even_while_provider_cleanup_remains_unconfirmed](https://github.com/ora-space/desktop/blob/aa4afec151567274ecccdc4c95771bdadbb2a428/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L94) 断言模型配置失败后，run 和节点在 provider 停止前进入 `Failed`，原始 `workflow_model_not_found` 分类保留，且未发送 prompt | Covered |
+| 节点自身启动失败后，从头重跑、失败恢复及删除 run 或工作流仍等待原代次隔离结果；确认原进程退出后可重跑、归档及删除 | 同一 [setup_failure_is_reported_even_while_provider_cleanup_remains_unconfirmed](https://github.com/ora-space/desktop/blob/aa4afec151567274ecccdc4c95771bdadbb2a428/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L94) 通过公开操作验证四种入口拒绝，原进程真实退出后可重派发新的节点尝试并最终清理归档 | Covered |
+| provider 已隔离，但 SQLite 暂时无法删除本地未发布会话时保留证据，待恢复后重试本地清理并解除门禁 | [failed_startup_retries_local_cleanup_after_provider_isolated](https://github.com/ora-space/desktop/blob/aa4afec151567274ecccdc4c95771bdadbb2a428/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L253) 使用真实 SQLite trigger 记录失败尝试，解除触发器后证实本地会话清理完成且旧 provider 关闭请求次数未增加，新的尝试可运行 | Covered |
+| 本地会话在清理重试期间已被外部软删时，既有清理能够幂等结算并释放门禁 | [failed_startup_recovers_when_session_is_already_deleted](https://github.com/ora-space/desktop/blob/aa4afec151567274ecccdc4c95771bdadbb2a428/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L259) 直接构造外部软删后的持久行状态，断言重试解除门禁、旧 provider 关闭请求次数不增加、新尝试可正常执行 | Covered |
+
+### 决策依据
+
+[节点运行时编排决策](../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md) D2、
+[从所选执行开始调试](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md) D5、
+[迟到停止取消门禁](../../../../decisions/desktop/core/workflow/20261221-late-script-stop-cancel-fence.md)。
