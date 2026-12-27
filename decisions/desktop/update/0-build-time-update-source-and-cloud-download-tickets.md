@@ -44,7 +44,8 @@ specs 里没有 Desktop 更新的根决策。[更新日志](../release-notes/0-r
 ### D1：查询地址在打包时确定，内网包只写 Cloud 一个地址
 
 `scripts/package-desktop.ts --update-endpoint <url>` 把 updater 的 `endpoints` 换成这一个地址，打包结束（成功、失败、中断）都还原，与版本号的
-处理相同。地址必须是 `https`（更新插件在正式构建里拒绝 `http`），由打包脚本提前检查。不传时保持 GitHub。内网的地址形如：
+处理相同。地址必须是 `https`（更新插件在正式构建里拒绝 `http`），由打包脚本提前检查。不传时保持 GitHub。Cloud 只部署在域名根上
+（[Cloud 决策](../../cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md) D2），内网的地址因此是：
 
 ```text
 https://<Cloud>/api/v2/desktop-updates/latest?target={{target}}&arch={{arch}}&current={{current_version}}&install={{install_id}}
@@ -75,8 +76,9 @@ Cloud 的清单比 `latest.json` 多一个字段 `"download": {"ticket": true}`�
 | 请等待，附 `retryAfter` | 状态为**排队中**，不是“没有更新”，不撤掉已下好的包；下一次检查安排在 `retryAfter` × 0.9～1.1 之后，限制在 30 秒到 6 小时 |
 | 409 `version_not_active`、网络错误、5xx | 本次检查失败，按 D4 的正常节奏等下一次；不绕过凭证直接下载 |
 
-- 凭证地址由查询地址的**路径**得出：去掉查询参数，把末尾的 `/latest` 换成 `/tickets`，交回是 `/tickets/<编号>/report`。所以 Cloud 挂在
-  带前缀的路径下也能用；路径不以 `/latest` 结尾时领凭证失败（本次检查失败）。
+- 凭证地址由查询地址的**路径**得出：去掉查询参数，把末尾的 `/latest` 换成 `/tickets`，交回是 `/tickets/<编号>/report`；路径不以 `/latest`
+  结尾时领凭证失败（本次检查失败）。客户端不自己拼路径，所以凭证总是发到清单所在的服务和路径，下载地址则由清单给出；
+  Cloud 不支持挂在路径前缀下，三者都在它的域名根下。
 - 领、交凭证的请求与更新清单走同一套代理规则（[系统代理决策](../network-proxy/0-follow-system-proxy-for-desktop-egress.md) D3）。
 - 交回尽力而为：失败重试一次，再失败放弃，Cloud 等凭证过期。凭证过期了也照常下完、照常交回。
 - 手动检查同样要领凭证；排队时界面写明“排队中，约 N 分钟后再试”。排队没有先后顺序，到时间再领仍可能要等，所以不写“自动开始”。
