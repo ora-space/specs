@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 的更新来源在打包时确定：内网包向 Cloud 查更新、领下载凭证后下载，检查改为约每小时一次并随机错开
@@ -14,11 +14,14 @@ Desktop 现在只从 GitHub Releases 读 `latest.json`，内网访问不到 GitH
 - 发版后约一小时内在线的客户端都能发现，检查和下载在时间上自然摊开（D4）。
 - 公开包除检查节奏外行为不变：不发本机编号，也不领凭证（D2、D3）。
 
-本文为 `approved`，尚未实现；Cloud 一侧见 [Cloud 托管 Desktop 版本](../../cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md)，
-核心用例见 [Desktop 更新来源与下载凭证](../../../test-cases/desktop/update/update-source-and-download-tickets.md)。
+本文为 `implemented`：由 [desktop#1166](https://github.com/ora-space/desktop/pull/1166) 实现，Cloud 一侧由 [cloud#470](https://github.com/ora-space/cloud/pull/470)
+实现，见 [Cloud 托管 Desktop 版本](../../cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md)。实现补充的规则都已写进正文
+（D1 的 `--keep-config`、D2 的缺占位符、D3 的应答处理、D4 的到期判断），没有改变 approved 的决策。
+核心用例和证据见 [Desktop 更新来源与下载凭证](../../../test-cases/desktop/update/update-source-and-download-tickets.md)。
 
-- **涉及**：`scripts/package-desktop.ts`；`apps/desktop/src-tauri/src/update/`（调度、检查前替换本机编号、凭证、排队状态）；
-  `packages/app-shell` 的更新状态展示；本机编号文件 `~/.ora/install-id`。
+- **涉及**：`scripts/package-desktop.ts` 与 `scripts/package-desktop-distribution.ts`；首次安装数据所在的 `crates/db/src/migration/schema.rs`
+  （打包时临时改写）；`apps/desktop/src-tauri/src/update/`（调度、检查前替换本机编号、凭证、排队状态）；`packages/app-shell` 的更新状态
+  展示；本机编号文件 `~/.ora/install-id`；发版与 Desktop 主机文档。
 - **不涉及**：签名、验签与公钥；更新包缓存与复用；安装确认与工作影响（见[更新确认](../release-notes/20261222-update-confirmation-with-active-work.md)）；
   更新日志的格式与展示；平台集合。本文不改变它们。
 - **不承担的迁移**：已经装着、查询地址仍是 GitHub 的内网包收不到 Cloud 的更新，要手动装一次带新地址的包；本文不为它们提供迁移路径。
@@ -44,7 +47,9 @@ specs 里没有 Desktop 更新的根决策。[更新日志](../release-notes/0-r
 ### D1：查询地址在打包时确定，内网包只写 Cloud 一个地址
 
 `scripts/package-desktop.ts --update-endpoint <url>` 把 updater 的 `endpoints` 换成这一个地址，打包结束（成功、失败、中断）都还原，与版本号的
-处理相同。地址必须是 `https`（更新插件在正式构建里拒绝 `http`），由打包脚本提前检查。不传时保持 GitHub。Cloud 只部署在域名根上
+处理相同；只有显式要求保留改动的 `--keep-config` 例外，与版本号相同。地址必须是 `https`（更新插件在正式构建里拒绝 `http`），
+由打包脚本在改动任何文件之前检查，`http://localhost` 也不例外：正式构建里它同样查不了更新，本机联调也要用 `https` 地址。
+地址原样写入，占位符不做转义。不传时保持 GitHub。Cloud 只部署在域名根上
 （[Cloud 决策](../../cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md) D2），内网的地址因此是：
 
 ```text
@@ -54,14 +59,18 @@ https://<Cloud>/api/v2/desktop-updates/latest?target={{target}}&arch={{arch}}&cu
 - **只写一个地址。** 同时写 Cloud 和 GitHub，能上外网的内网电脑可能装上公开包，绕开内网的版本控制。
 - **不跟随用户设置的 Cloud 地址。** 用户清空或改掉 Cloud 连接地址后仍要能升级；更新与登录是两件事。代价见“风险”。
 - **地址不进公开仓库。** 和 `ORA_DEFAULT_CLOUD_SERVER` 一样只由内部发行流程传入。
-- 同时加 `--first-install-sql <文件>`：把首次安装数据临时写入源码、打包后还原，代替手工改源码。黄区包的定义随之扩展为“只替换首次
-  安装数据和更新查询地址”。
+- 同时加 `--first-install-sql <文件>`：把首次安装数据临时写入源码、打包后还原，代替手工改源码。文件不存在或内容为空时，在改动任何
+  文件之前失败；源码里的 `FIRST_INSTALL_SQL` 不是空声明（已被手工改过）时拒绝打包，避免把两份数据叠在一起。黄区包的定义随之扩展为
+  “只替换首次安装数据和更新查询地址”。
 
 ### D2：本机编号
 
 客户端第一次需要时生成一个随机 UUID，存在 `~/.ora/install-id`，每次检查前替换地址里的 `{{install_id}}`（更新插件只认 `target`、`arch`、
-`current_version` 三个占位符）。只有地址里有这个占位符时才生成和发送；公开包的 GitHub 地址没有它，所以公开包既不生成也不发送本机编号。
+`current_version` 三个占位符；占位符写在路径里、被转义成 `%7B%7Binstall_id%7D%7D` 时同样替换）。只有地址里有这个占位符时才生成和发送；
+公开包的 GitHub 地址没有它，所以公开包既不生成也不发送本机编号。清单要求领凭证、地址里却没有占位符时，本次检查失败，不生成编号：
+没有编号的凭证请求 Cloud 无法区分持有者。
 
+- 每次检查都重新读文件：文件内容不是 UUID 时换一个新编号写回；写不进去时本次仍用内存里的编号，之后再试着写；`~/.ora` 不存在时创建。
 - 与账号无关，不登录也有；重装客户端不变；删掉 `~/.ora/install-id` 这一个文件就重置，不需要删别的本地数据。不含任何个人信息。
 - 用途只有两个：Cloud 区分下载凭证的持有者，以及统计各版本有多少台在用。客户端不为统计额外发请求。Cloud 不把它与账号、IP 关联
   存储（Cloud 决策 D5）。
@@ -74,14 +83,19 @@ Cloud 的清单比 `latest.json` 多一个字段 `"download": {"ticket": true}`�
 | --- | --- |
 | 发了凭证 | 按清单里的地址下载（Cloud 确认凭证后跳转到对象存储的短时链接，更新插件默认跟随跳转）、验签；下完把结果（成功或失败）、字节数、下载用时交回 |
 | 请等待，附 `retryAfter` | 状态为**排队中**，不是“没有更新”，不撤掉已下好的包；下一次检查安排在 `retryAfter` × 0.9～1.1 之后，限制在 30 秒到 6 小时 |
-| 409 `version_not_active`、网络错误、5xx | 本次检查失败，按 D4 的正常节奏等下一次；不绕过凭证直接下载 |
+| 409 `version_not_active`、其他非 2xx、回答格式不对、网络错误或 30 秒超时 | 本次检查失败，按 D4 的正常节奏等下一次；不绕过凭证直接下载 |
 
 - 凭证地址由查询地址的**路径**得出：去掉查询参数，把末尾的 `/latest` 换成 `/tickets`，交回是 `/tickets/<编号>/report`；路径不以 `/latest`
   结尾时领凭证失败（本次检查失败）。客户端不自己拼路径，所以凭证总是发到清单所在的服务和路径，下载地址则由清单给出；
   Cloud 不支持挂在路径前缀下，三者都在它的域名根下。
+- 领凭证发送本机编号、版本号和平台名（如 `windows-x86_64`，与清单 `platforms` 的键相同）。交回的是结果（`succeeded` / `failed`）、
+  字节数（失败时是已收到的字节）、下载用时（从开始下载到验签结束，不含写入缓存）和失败时的错误短词（`timeout`、`network`、
+  `http_<状态码>`、`signature`）。
 - 领、交凭证的请求与更新清单走同一套代理规则（[系统代理决策](../network-proxy/0-follow-system-proxy-for-desktop-egress.md) D3）。
-- 交回尽力而为：失败重试一次，再失败放弃，Cloud 等凭证过期。凭证过期了也照常下完、照常交回。
-- 手动检查同样要领凭证；排队时界面写明“排队中，约 N 分钟后再试”。排队没有先后顺序，到时间再领仍可能要等，所以不写“自动开始”。
+- 交回尽力而为：失败重试一次，再失败放弃，Cloud 等凭证过期；Cloud 回答 404（已不认识这张凭证）算作交回完成。交回失败不影响
+  本次更新。凭证过期了也照常下完、照常交回。
+- 手动检查同样要领凭证；排队时界面写明“Ora <版本> 排队中，约 N 分钟后再试”（分钟向上取整，至少 1）。排队没有先后顺序，到时间再领
+  仍可能要等，所以不写“自动开始”。
 - 已有下好、待确认安装的包时又遇到排队，状态仍是“可安装”，不切到排队中。
 - 再查与定时检查共用同一把操作锁，不会叠在一起。
 
@@ -100,7 +114,10 @@ Cloud 的清单比 `latest.json` 多一个字段 `"download": {"ticket": true}`�
 | 休眠或断网醒来，已过了该查的时间 | 0～5 分钟随机后 |
 
 - 每次都重新抽随机数：即使一批电脑同时开机、同时查过一次，几轮后检查时间也会均匀铺开一小时。
-- 按墙上时钟判断是否过期（休眠时单调计时可能停走）。
+- 按墙上时钟判断是否过期（休眠时单调计时可能停走）：每分钟比对一次当前时间和下一次检查时间，所以检查最多比计划晚一分钟左右。
+  过了计划时间 2 分钟以上算“醒来补查”，改到 0～5 分钟随机之后；不单独探测网络恢复，断网期间的检查失败后照常等下一轮。
+- 时钟比安排下一次检查时往回拨了 2 分钟以上时，从当前时间重新抽 60 分钟 × 0.8～1.2，避免往回拨的时钟让下一次检查推迟很久。
+- 任何来源的检查进行中，定时都不触发新的检查；检查本身由更新的操作锁串行。
 - 失败不快速重试，等下一轮；Cloud 停一阵再恢复时，各台按自己原来的节奏回来，不会一起涌上。
 - 公开包同样适用：GitHub 的 `latest.json` 由 CDN 返回，每小时一次没有负担。
 
@@ -137,7 +154,7 @@ Cloud 的清单比 `latest.json` 多一个字段 `"download": {"ticket": true}`�
 2. 查询地址只由打包决定，不随用户的 Cloud 连接设置变化。
 3. 只有清单带 `download.ticket: true` 时才领凭证；领不到凭证不下载。
 4. 排队中不是“没有更新”：已经下好、待确认安装的包不因排队被撤下。
-5. 本机编号只出现在查询地址和凭证请求里，只在地址含 `{{install_id}}` 时生成，与账号、用户名、机器名无关。
+5. 本机编号只出现在查询地址、凭证请求和 Cloud 的下载地址里，只在地址含 `{{install_id}}` 时生成，与账号、用户名、机器名无关。
 6. 两次定时检查之间至少隔 48 分钟；例外只有启动后的首次检查、休眠醒来的补查、手动检查和排队后的再查。失败不缩短间隔。
 7. 客户端从不安装版本号不高于当前版本的包。
 
@@ -145,11 +162,3 @@ Cloud 的清单比 `latest.json` 多一个字段 `"download": {"ticket": true}`�
 
 - **Cloud 换域名的平滑迁移。** 以后若需要，由清单携带“下次改查这个地址”的字段，另写决策。
 - **增量更新、断点续传。** 现在整包下载、整包读进内存，与本文无关，留给以后。
-
-## 落地顺序
-
-1. 打包脚本支持 `--update-endpoint`、`--first-install-sql`（独立可验：打出的包 `endpoints` 正确，源码还原）。
-2. 本机编号与检查节奏（公开包也受益，独立可验）。
-3. 凭证与排队状态（依赖 Cloud 一侧的接口；没有 Cloud 时用不带 `download` 字段的清单验证公开包不变）。
-
-公开包从第 2 步起检查节奏改变，其余不变；内网包从第 3 步起可以在应用内升级。
