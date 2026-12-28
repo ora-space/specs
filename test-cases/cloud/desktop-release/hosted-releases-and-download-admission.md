@@ -8,12 +8,12 @@ ADR 为 `implemented`。证据固定在 [cloud#470](https://github.com/ora-space
 `internal/server` 与 `internal/store` 的测试使用真实 PostgreSQL（CI 设置 `TEST_DATABASE_URL`，本地没有数据库时跳过）；对象存储一律是仓库内的
 模拟网关 `internal/desktoprelease/s3test`（V2 签名、私有桶、多版本、拒绝预签名删除），没有自动化测试连接真实网关。服务端测试把每个回答按
 `desktop-releases.openapi.json` 校验，统计、下载情况等结构不允许多余字段，所以“只返回这些字段”的断言可以作为证据。
-24 项义务中 17 项 `Covered`、5 项 `Partial`、2 项 `Missing`。
+25 项义务中 15 项 `Covered`、8 项 `Partial`、2 项 `Missing`。
 
 | 不变量 | 用例 | 状态 |
 |---|---|---|
 | 1、2、10 | [Releases Are Registered Then Activated And Locked](#releases-are-registered-then-activated-and-locked) | Covered |
-| 3、4 | [Tickets Never Exceed The Quota And Are Never Reused Wrongly](#tickets-never-exceed-the-quota-and-are-never-reused-wrongly) | Covered |
+| 3、4 | [Tickets Never Exceed The Quota And Are Never Reused Wrongly](#tickets-never-exceed-the-quota-and-are-never-reused-wrongly) | Partial |
 | 5、12 | [The Quota Follows This Round's Results](#the-quota-follows-this-rounds-results) | Partial |
 | 9、13 | [Downloads Need A Valid Ticket](#downloads-need-a-valid-ticket) | Partial |
 | 6、7 | [Storage Keys Stay In Cloud](#storage-keys-stay-in-cloud) | Partial |
@@ -54,7 +54,7 @@ ADR 为 `implemented`。证据固定在 [cloud#470](https://github.com/ora-space
 | 登记校验（路径、文件名、签名必填、日志格式） | [`internal/server/desktop_releases_test.go:286`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L286) `TestDesktopReleaseManagement`：缺签名、路径不在前缀或版本下、不是安装包、日志不含本版本、日期不对、版本号重复；日志规则见 [`internal/desktoprelease/notes_test.go:19`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/notes_test.go#L19) `TestReleaseNotesFollowTheManifestRules`，字段规则见 [`internal/desktoprelease/release_test.go:14`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/release_test.go#L14) `TestReleaseNormalize` | `Covered` |
 | 切换的并发保护与只追加的记录 | [`internal/server/desktop_releases_test.go:286`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L286) `TestDesktopReleaseManagement`：过期的“操作前看到的版本”返回 409 `active_changed`，暂停后切换记录照样追加；[`internal/store/desktop_releases_test.go:101`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L101) `TestDesktopReleaseLifecycle` | `Covered` |
 | 锁定后不能删除、不签上传 | [`internal/server/desktop_releases_test.go:286`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L286) `TestDesktopReleaseManagement`：删除生效过的版本返回 409 `release_locked`，没有修改接口；[`internal/server/desktop_releases_test.go:472`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L472) `TestDesktopStorageRegistrationAndUploads`：生效后签上传返回 409 `release_locked`；[`internal/store/desktop_releases_test.go:101`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L101) `TestDesktopReleaseLifecycle` | `Covered` |
-| 清单格式与 204 | [`internal/server/desktop_releases_test.go:192`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L192) `TestDesktopUpdatesForDesktops`：登记前后、暂停时、没有该平台的包时都是 204；清单的 `notes` 是 `Ora v0.9.1`，日志只在 `ora_release_notes` | `Covered` |
+| 清单格式与 204 | [`internal/server/desktop_releases_test.go:192`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L192) `TestDesktopUpdatesForDesktops`：登记前、登记后未生效、没有该平台的包时都是 204，即没有生效版本时接口返回 204；暂停后没有生效版本见 [`internal/store/desktop_releases_test.go:101`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L101) `TestDesktopReleaseLifecycle`；清单的 `notes` 是 `Ora v0.9.1`，日志只在 `ora_release_notes` | `Covered` |
 
 ### 决策依据
 
@@ -80,6 +80,7 @@ ADR D1、D2，不变量 1、2、10。
 - 同一编号对同一（版本、平台）持有有效凭证时再领拿到同一张；交回、过期或换版本后再领得到新凭证（或等待）。
 - 名额缩减不收回已发出的凭证。
 - 非生效版本返回 409 `version_not_active`。
+- 名额满时返回 `wait`，`retryAfter` = 典型下载用时 × 排队的本机数 ÷ 名额，限制在上下界内，再乘 0.5～1.5 的随机数并再次限制在上下界内。
 
 ### 禁止结果
 
@@ -91,7 +92,8 @@ ADR D1、D2，不变量 1、2、10。
 | 验证义务 | 直接证据 | 状态 |
 |---|---|---|
 | 并发不超发 | [`internal/store/desktop_releases_test.go:493`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L493) `TestDesktopTicketsDoNotOverIssueConcurrently`：固定名额 3 下 20 个并发请求；[`internal/store/desktop_releases_test.go:151`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L151) `TestDesktopTicketsHonorTheQuota`。多进程依赖同一行锁，与同进程并发走同一条 SQL，没有单独测试 | `Covered` |
-| 复用规则（同一张、交回后、换版本后） | [`internal/store/desktop_releases_test.go:232`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L232) `TestDesktopTicketsAreReusedOnlyWhileValid`：持有时拿到同一张，交回、切换版本后拿到新的，缩减名额不收回；[`internal/store/desktop_releases_test.go:151`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L151) `TestDesktopTicketsHonorTheQuota`：非生效版本和没有该平台的包返回 409；HTTP 层见 [`internal/server/desktop_releases_test.go:192`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L192) `TestDesktopUpdatesForDesktops` | `Covered` |
+| 复用规则（同一张、交回后、过期后、换版本后） | [`internal/store/desktop_releases_test.go:232`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L232) `TestDesktopTicketsAreReusedOnlyWhileValid`：持有时拿到同一张，交回、切换版本后拿到新的，缩减名额不收回；[`internal/store/desktop_releases_test.go:151`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L151) `TestDesktopTicketsHonorTheQuota`：非生效版本和没有该平台的包返回 409；HTTP 层见 [`internal/server/desktop_releases_test.go:192`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/server/desktop_releases_test.go#L192) `TestDesktopUpdatesForDesktops`。没有测试让同一编号在凭证过期后再领、拿到新凭证 | `Partial` |
+| `retryAfter` 按排队估算并限制在上下界内 | [`internal/desktoprelease/quota_test.go:81`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/quota_test.go#L81) `TestRetryAfterStaysInRange`：估算公式、随机系数和两次限制上下界。排队人数和典型用时（最近 20 次成功的中位数，没有时用目标时长）的取值没有直接断言 | `Partial` |
 
 ### 决策依据
 
@@ -131,7 +133,7 @@ ADR D2，不变量 3、4。
 
 | 验证义务 | 直接证据 | 状态 |
 |---|---|---|
-| 过期算失败、迟到回报只存档、重复回报不计 | [`internal/store/desktop_releases_test.go:151`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L151) `TestDesktopTicketsHonorTheQuota`：重复回报不计，迟到回报后凭证仍是过期、只存下所报内容；[`internal/store/desktop_releases_test.go:381`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L381) `TestDesktopRepeatedReportSavesARoundItsExpiryCompleted`：过期凑齐一轮；失败按无穷长算中位数见 [`internal/desktoprelease/quota_test.go:52`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/quota_test.go#L52) `TestEvaluateIsAdditiveIncreaseMultiplicativeDecrease` | `Covered` |
+| 过期算失败、迟到回报只存档、重复回报不计 | [`internal/store/desktop_releases_test.go:151`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L151) `TestDesktopTicketsHonorTheQuota`：重复回报不计，迟到回报后凭证仍是过期、只存下所报内容；[`internal/store/desktop_releases_test.go:381`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L381) `TestDesktopRepeatedReportSavesARoundItsExpiryCompleted`：过期凑齐一轮；失败按无穷长算中位数见 [`internal/desktoprelease/quota_test.go:52`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/quota_test.go#L52) `TestEvaluateIsAdditiveIncreaseMultiplicativeDecrease`。这些测试用固定名额、不做评估，证明不了自动模式下迟到的成功回报不参与本轮评估：把实现改成迟到的成功重新计入本轮，现有测试仍全过 | `Partial` |
 | 增长只在本轮有人得到 `wait` 时；恰好用满不增长 | [`internal/store/desktop_releases_test.go:317`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L317) `TestDesktopQuotaAdjustsByRounds`；[`internal/desktoprelease/quota_test.go:52`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/desktoprelease/quota_test.go#L52) `TestEvaluateIsAdditiveIncreaseMultiplicativeDecrease` | `Covered` |
 | 只算本轮发出的凭证、切换回到下限 | [`internal/store/desktop_releases_test.go:317`](https://github.com/ora-space/cloud/blob/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2/v2-server/internal/store/desktop_releases_test.go#L317) `TestDesktopQuotaAdjustsByRounds`：切换后回到下限、改参数时收进新范围。其中上一轮凭证在本轮交回的那一步，计入与不计入结果相同，不能区分；暂停不重置没有测试 | `Partial` |
 

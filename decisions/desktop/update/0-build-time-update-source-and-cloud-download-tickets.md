@@ -4,7 +4,7 @@ status: implemented
 
 # Desktop 的更新来源在打包时确定：内网包向 Cloud 查更新、领下载凭证后下载，检查改为约每小时一次并随机错开
 
-Desktop 现在只从 GitHub Releases 读 `latest.json`，内网访问不到 GitHub，内网安装永远收不到更新。本文让更新来源成为**打包参数**：
+Desktop 此前只从 GitHub Releases 读 `latest.json`，内网访问不到 GitHub，内网安装永远收不到更新。本文让更新来源成为**打包参数**：
 公开包照旧读 GitHub；内网包只读 Cloud 提供的[更新清单](../../../domain/glossary.md#update-manifest更新清单)。Cloud 回答的清单与
 `latest.json` 同一格式，并可要求客户端**先领下载凭证再下载**，下完交回结果和耗时，由 Cloud 控制同时下载的人数。同时把每 6 小时、
 所有客户端在整点同一秒检查，改为约每小时一次、每台随机错开。可观察的变化：

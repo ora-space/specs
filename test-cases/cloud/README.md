@@ -219,7 +219,7 @@ cloud#76（`ceb39bc`）与 cluster#27（`033a4ea`）合入 main 并改为 `imple
 
 ## Cloud 托管 Desktop 版本根决策
 
-[Cloud 托管 Desktop 版本](../../decisions/cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md)已随 [cloud#470](https://github.com/ora-space/cloud/pull/470) 实现并同步为 `implemented`；证据固定在该 PR 的提交 [`498ba250`](https://github.com/ora-space/cloud/commit/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2)，24 项义务中 17 项 `Covered`、5 项 `Partial`、2 项 `Missing`。
+[Cloud 托管 Desktop 版本](../../decisions/cloud/desktop-release/0-cloud-hosted-desktop-releases-with-download-admission.md)已随 [cloud#470](https://github.com/ora-space/cloud/pull/470) 实现并同步为 `implemented`；证据固定在该 PR 的提交 [`498ba250`](https://github.com/ora-space/cloud/commit/498ba2506b3eb776c06e9b7b5f6cb10f28bfa5b2)，25 项义务中 15 项 `Covered`、8 项 `Partial`、2 项 `Missing`。
 
 | 领域 | 核心用例 | 重点风险 |
 | --- | --- | --- |
