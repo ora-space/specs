@@ -488,6 +488,11 @@ _Avoid_: execution status, failure reason, Task Verdict
 工作流中开启 `failureBlock` 的自动 Agent 节点与（`completionSignal: agent` 的）交互式 Agent 节点在回合内通过宿主 MCP 工具（`ora_report_task_verdict`）提交的结构化业务达标判定（`passed` / `failed` / 缺失时记为 `missing`），附带失败原因与未满足条件列表。它由工作流引擎在结算时消费：自动节点据其决定正常推进或进入 `Pending` 阻塞态等待人工重试/放行；交互式节点只在存在有效完成信号时消费，判定失败或缺失成为完成门禁 blocker，阻止普通完成与自动接受，节点留在 `Pending` 等待用户继续会话或 `force` 放行。交互式判定还绑定本轮 `turnKey`、助手输出摘要与 `completion.files` 声明文件的内容摘要，完成时复核不一致或不可复核即判定过期（`task_verdict_expired`）。不同于 `Scheduled Run Verdict`（后者用于定时运行收尾哨兵，不驱动工作流阻塞）。
 _Avoid_: Scheduled Run Verdict, execution status, failure reason
 
+### Runtime Deliverable Checklist（运行时交付物清单）
+
+根级平图交互式 Agent 节点可选开启（`agentConfig.completion.checklist: true`，要求 `agentConfig.schemaVersion >= 10` 且显式 `completionSignal: "agent"`）的文件交付物清单：由本次尝试可见的宿主 MCP 工具 `ora_declare_workflow_checklist` 在任意回合声明或修订 1–32 个 `{ path, mustChange?, description? }` 条目（`path` 唯一且须含字面量段，整份清单去重后最多匹配 4096 个文件），只在回合以定型 `EndTurn` 停靠时封存为节点运行 `payload.deliverableChecklist.current`（按 `path` 排序后取 SHA-256 作为 `digest`，同 digest 幂等、内容变化升 `revision` 并使旧确认失效）。人在节点卡片确认某个 `revision + digest` 后，完成门禁以该确认为验收依据，按现场 workspace 与节点启动基线确定性检查每个条目的存在性与 `mustChange`，缺失、未确认、条目缺失或未变更分别成为 `checklist_missing`、`checklist_confirmation_pending`、`checklist_item_missing`、`checklist_item_unchanged` blocker（只在完成时计算、不写入停靠快照，可被 `force` 覆盖但不写确认，`autoAcceptAgentCompletion` 不能确认清单）。它不从助手文本或 `outputContract` 解析，不验收非文件产出物，与静态 `completion.files` 各自独立出 blocker，也不是任务判定（`Task Verdict`）、交接说明（`Node Handoff`）或完成信号（`Completion Signal`）；未启用清单的节点行为不变。见[交互式节点运行时交付物清单](../decisions/desktop/core/workflow/20261225-runtime-deliverable-checklist.md)。
+_Avoid_: 静态 `completion.files`, Task Verdict, Node Handoff, 最终回复
+
 ### Scheduled Run Artifact（定时运行产物）
 
 定时运行产出、经固定目录（`.ora-scheduled-artifacts/`，Ora 保留名）与类型白名单声明后持久化的文件
