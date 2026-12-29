@@ -1,6 +1,6 @@
 # 运行时交付物清单核心用例
 
-本文件是[交互式节点运行时交付物清单决策](../../../../decisions/desktop/core/workflow/20261225-runtime-deliverable-checklist.md)的核心用例。ADR 当前为 `approved`，实现尚未开始：下列验证义务的直接证据状态均为 `Missing`（不引用未合并实现），实现落地后按固定 commit 回填 `Covered`/`Partial`/`Missing`。本文件按业务风险覆盖配置与版本、清单项与规模、宿主声明、封存修订、人工确认与并发、持久化与投影边界、完成门禁、force/auto-accept/首轮收窄、任务判定与 `mustChange` 降级、卡片分支与恢复、能力迁移与范围排除。
+本文件是[交互式节点运行时交付物清单决策](../../../../decisions/desktop/core/workflow/20261225-runtime-deliverable-checklist.md)的核心用例。ADR 当前为 `implemented`：Desktop 后端证据固定于合并提交 `2b3b88dcd196af3db94db7295fded9e08052a26b`（desktop#1186），前端证据来自 desktop#1184（合并后固定提交并回填链接）。各项义务标注 `Covered`/`Partial`/`Missing` 与剩余缺口；真实外部 Agent 端到端、旧版 Desktop 失败关闭与编辑器/卡片自动化 e2e 仍为缺口。本文件按业务风险覆盖配置与版本、清单项与规模、宿主声明、封存修订、人工确认与并发、持久化与投影边界、完成门禁、force/auto-accept/首轮收窄、任务判定与 `mustChange` 降级、卡片分支与恢复、能力迁移与范围排除。
 
 ## Runtime Checklist Configuration Version Gate And Editor Boundaries Stay Closed
 
@@ -38,10 +38,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| Rust/TS/mock/transfer/codec 接受 v10 门槛、`checklist: true` 合法形状与 `files` 可选至少其一，拒绝 `end_turn`/容器/非交互/`false`/`null`/非布尔/未知子字段，容器写 v10 不带清单合法 | 尚未实现，无直接证据 | `Missing` |
-| v10 与判定或交接同时启用可保存/导入并执行；TS 改最低版本比较且 `workflowAgentConfigVersion` 先判清单 | 尚未实现，无直接证据 | `Missing` |
-| 编辑器三处修正、开关作用范围、版本回落与双语禁用提示 | 尚未实现，无直接证据 | `Missing` |
-| v3–v9 旧图行为不变；旧端拒绝 v10 图并失败关闭已停靠 v10 运行 | 尚未实现，无直接证据 | `Missing` |
+| Rust/TS/mock/transfer/codec 接受 v10 门槛、`checklist: true` 合法形状与 `files` 可选至少其一，拒绝 `end_turn`/容器/非交互/`false`/`null`/非布尔/未知子字段，容器写 v10 不带清单合法 | [Rust v10 门槛与范围拒绝](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/application/src/workflow_run/engine/agent_config.rs#L1264)；[e2e 以 v10 根级交互图真实声明](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/e2e/tests/desktop/core/session/tests/workflow_agent_completion/runtime_checklist.rs#L65)；TS mock/transfer/codec（`workflow-mock/tests/agent-completion.test.ts`、`workflow-transfer.test.ts`、`graph-codec.test.ts`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
+| v10 与判定或交接同时启用可保存/导入并执行；TS 改最低版本比较且 `workflowAgentConfigVersion` 先判清单 | TS 最低版本比较与 `workflowAgentConfigVersion` 先判清单（`workflow-mock/src/validation.ts`、`workflow-transfer.ts` 及其测试）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
+| 编辑器三处修正、开关作用范围、版本回落与双语禁用提示 | 编辑器开关、三处修正、版本回落与禁用提示（`workflow-agent-completion-fields.test.tsx`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
+| v3–v9 旧图行为不变；旧端拒绝 v10 图并失败关闭已停靠 v10 运行 | [未启用清单节点停靠写旧读者基线且静态 mustChange 仍拒绝](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1456)；[首轮收窄只对启用清单节点生效](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L473)；[清单指令只对启用节点签发](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/executor/attempt_instructions.rs#L130)。旧版 Desktop 真实二进制拒绝 v10 图并失败关闭已停靠 v10 运行仍无直接证据。 | `Partial` |
 
 ### 决策依据
 
@@ -82,9 +82,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 清单项形状、1–32、不能撤回为空、路径 ≤512B 与最小 glob、拒绝无字面量段模式/重复/未知/显式 null、`description` 1–200 纯文本、与静态 files 共存 | 尚未实现，无直接证据 | `Missing` |
-| 非法声明与超 64 KiB 请求体整体拒绝且不覆盖此前合法声明；非法工具调用不覆盖最后合法声明 | 尚未实现，无直接证据 | `Missing` |
-| 整份清单去重合计 4096 上限（先计数后摘要）；超限按项处理：其他项存在性照常检查、未完整枚举项仅 `mustChange` 降级 warning 记入 `observation.undecidablePaths`、完整枚举项照常判变更；`declaredFiles` 合并观察不完整整体过期；静态 files blockers 独立 | 尚未实现，无直接证据 | `Missing` |
+| 清单项形状、1–32、不能撤回为空、路径 ≤512B 与最小 glob、拒绝无字面量段模式/重复/未知/显式 null、`description` 1–200 纯文本、与静态 files 共存 | [按 path 规范化、去空白描述并参与 digest](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L348)；[拒绝重复、无字面量段与非法描述](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L376)；[嵌套仓库与保留路径不降级清单项](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1881)。未见清单与静态 files 同路径并存各自出 blocker 的直接测试。 | `Partial` |
+| 非法声明与超 64 KiB 请求体整体拒绝且不覆盖此前合法声明；非法工具调用不覆盖最后合法声明 | [非法声明整体拒绝](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L376)；[端点只暴露清单工具且同内容声明幂等](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/completion_server.rs#L753)。未见超出 64 KiB 请求体整次拒绝的直接测试。 | `Partial` |
+| 整份清单去重合计 4096 上限（先计数后摘要）；超限按项处理：其他项存在性照常检查、未完整枚举项仅 `mustChange` 降级 warning 记入 `observation.undecidablePaths`、完整枚举项照常判变更；`declaredFiles` 合并观察不完整整体过期；静态 files blockers 独立 | [整份清单 4096 上限与 ignored 基线规则按项降级](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1257)；[超限项之后被完整观察的项仍照常判定](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1770)；[绑定不完整写 null declaredFiles 并 fail-closed](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2330)。 | `Covered` |
 
 ### 决策依据
 
@@ -126,9 +126,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 能力成员选择与持久化（含判定/交接组合）、`RuntimeOnly` 仍 `'none'`、`bootstrap`/`view_for_session`/`supports_capability`/`start.rs` 恢复接入 | 尚未实现，无直接证据 | `Missing` |
-| `/mcp/checklist/{token}` 端点隔离、工具契约与幂等/非法不覆盖、per-attempt token 轮换撤销与旧/迟到/跨节点拒绝、封存撤销同锁、基础设施失败不伪装 | 尚未实现，无直接证据 | `Missing` |
-| 指令块内容（当前清单与确认状态、无变化不重复声明、丢弃声明未生效）、仅 host-only 注入、不进入插件白名单/转写/`outputContract`、`http_mcp_supported == false` 行为 | 尚未实现，无直接证据 | `Missing` |
+| 能力成员选择与持久化（含判定/交接组合）、`RuntimeOnly` 仍 `'none'`、`bootstrap`/`view_for_session`/`supports_capability`/`start.rs` 恢复接入 | [迁移 0040 全部 16 子集往返与含清单组合降级 none](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/db/src/migration/schema/schema_v0040.rs#L121)；[清单能力路由独立服务并可与其他宿主能力组合](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/session_setup/mcp/tests.rs#L578)；[仅启用节点签发清单指令](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/executor/attempt_instructions.rs#L130)。未见 `RuntimeOnly` 自动会话仍持久 `none` 与重启懒恢复后重新获得声明工具的直接测试。 | `Partial` |
+| `/mcp/checklist/{token}` 端点隔离、工具契约与幂等/非法不覆盖、per-attempt token 轮换撤销与旧/迟到/跨节点拒绝、封存撤销同锁、基础设施失败不伪装 | [端点隔离、工具列表与幂等声明](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/completion_server.rs#L753)；[未知 token 为工具错误、错误路径未授权](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/completion_server.rs#L611)；[指令轮换撤销旧 token 与挂起声明](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_store.rs#L515)；[取消运行拒绝旧清单 token](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2184)；[调试撤回撤销在途 token 且替换不继承清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/debug_tests.rs#L1089)。 | `Covered` |
+| 指令块内容（当前清单与确认状态、无变化不重复声明、丢弃声明未生效）、仅 host-only 注入、不进入插件白名单/转写/`outputContract`、`http_mcp_supported == false` 行为 | [指令携带已封存清单与确认状态](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_store.rs#L551)；[仅启用节点注入](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/executor/attempt_instructions.rs#L130)。未见 `http_mcp_supported == false` 下注入决策与 `checklist_missing` 表现的直接测试。 | `Partial` |
 
 ### 决策依据
 
@@ -169,9 +169,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 任意 attempt 声明/修订；仅定型 `EndTurn` park 同事务封存；失败/取消/超时/流断开/重发/`turn_unknown`/provisional 丢弃挂起且不覆盖既有；provisional/`turn_unknown` 保留既有 `observation` | 尚未实现，无直接证据 | `Missing` |
-| 按 `path` 排序进 digest、`description` 保留在 digest；仅换序/空白幂等 no-op；`description` 内容变化生成 `revision + 1` 并使旧确认失效；来源字段可追溯 | 尚未实现，无直接证据 | `Missing` |
-| 损坏 `current` 后重新声明整体替换为 `revision: 1` 并清空确认；重试/调试替换的新 nodeRun 不继承清单与确认 | 尚未实现，无直接证据 | `Missing` |
+| 任意 attempt 声明/修订；仅定型 `EndTurn` park 同事务封存；失败/取消/超时/流断开/重发/`turn_unknown`/provisional 丢弃挂起且不覆盖既有；provisional/`turn_unknown` 保留既有 `observation` | [首轮停靠封存已声明清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/executor/first_turn_park.rs#L234)；[park 封存幂等、替换损坏状态并记录 observation](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L689)；[非定型停止不封存声明也不改写清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2228)；[取消后迟到 park 保留判定证据且不改写清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1514)；[补偿取消的 park 恢复此前封存的清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1588)。 | `Covered` |
+| 按 `path` 排序进 digest、`description` 保留在 digest；仅换序/空白幂等 no-op；`description` 内容变化生成 `revision + 1` 并使旧确认失效；来源字段可追溯 | [按 path 排序与描述参与 digest](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L348)；[同 digest 幂等、新内容升修订](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L689)；[人工续轮声明以新修订写入 SQLite](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2065)。 | `Covered` |
+| 损坏 `current` 后重新声明整体替换为 `revision: 1` 并清空确认；重试/调试替换的新 nodeRun 不继承清单与确认 | [损坏 current 以修订 1 整体替换](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L689)；[真实 SQLite 写入清掉顶层未知字段](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L856)；[调试替换的新 nodeRun 不继承清单](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/debug_tests.rs#L1089)。 | `Covered` |
 
 ### 决策依据
 
@@ -212,8 +212,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 绑定与准入：`nodeRunId + revision + digest`、Pending/位置/fence/`completing_node_runs`；各错误返回（`NotAwaitingInput`/`WorkflowNodeIncomplete` `checklist_missing`/`ChecklistChanged`）；幂等与不改快照/不推进/不写 forced；损坏 `confirmation` 可整体替换；`items` 快照 ≤32；成功返回新 run 并发布失效事件 | 尚未实现，无直接证据 | `Missing` |
-| 与完成并发：完成认领后确认被拒；确认先提交则完成读到新确认且审计无矛盾；与继续/取消/调试并发串行 | 尚未实现，无直接证据 | `Missing` |
+| 绑定与准入：`nodeRunId + revision + digest`、Pending/位置/fence/`completing_node_runs`；各错误返回（`NotAwaitingInput`/`WorkflowNodeIncomplete` `checklist_missing`/`ChecklistChanged`）；幂等与不改快照/不推进/不写 forced；损坏 `confirmation` 可整体替换；`items` 快照 ≤32；成功返回新 run 并发布失效事件 | [确认错误 fail-closed、损坏 confirmation 经确认修复](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1058)；[完成门禁检查未确认修订与确认流程](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L242)。成功后发布 run 失效事件沿用既有通道，未见单独断言。 | `Partial` |
+| 与完成并发：完成认领后确认被拒；确认先提交则完成读到新确认且审计无矛盾；与继续/取消/调试并发串行 | [完成认领后确认被拒绝](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1058)。未见确认先提交、完成随后读到新确认且审计无矛盾的真实并发竞争测试。 | `Partial` |
 
 ### 决策依据
 
@@ -254,9 +254,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 顶层 `payload.deliverableChecklist` 与 `payload.completion` 分离；有效确认条件；重启保留三项；新 nodeRun 不继承；JSON merge patch 原子性与旧字段保留 | 尚未实现，无直接证据 | `Missing` |
-| `observation` 与 `current` 并列、带定型 `turnKey` 的停靠同事务重写（含沿用 `current`）、provisional/`turn_unknown` 保留既有观察、不进 `current`/digest/确认、按当前 revision 在确认清单前逐项展示；通用 warning 保留 | 尚未实现，无直接证据 | `Missing` |
-| 投影只读 payload、不扫 workspace、`completion.ready` 原语义不变、fail-closed 不推导 `confirmed`、确认 items diff 与增删改展示 | 尚未实现，无直接证据 | `Missing` |
+| 顶层 `payload.deliverableChecklist` 与 `payload.completion` 分离；有效确认条件；重启保留三项；新 nodeRun 不继承；JSON merge patch 原子性与旧字段保留 | [整键替换保留旧字段并清理未知键](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L856)；[封存与 observation 同事务](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L689)。未见跨进程重启保留 current/confirmation/observation 的直接测试。 | `Partial` |
+| `observation` 与 `current` 并列、带定型 `turnKey` 的停靠同事务重写（含沿用 `current`）、provisional/`turn_unknown` 保留既有观察、不进 `current`/digest/确认、按当前 revision 在确认清单前逐项展示；通用 warning 保留 | [停靠记录 observation](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L689)；[无定型 turnKey 的停靠不改写既有 observation](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2228)；[不可判定项写入 undecidablePaths](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1257)。 | `Covered` |
+| 投影只读 payload、不扫 workspace、`completion.ready` 原语义不变、fail-closed 不推导 `confirmed`、确认 items diff 与增删改展示 | [四态边界解析且损坏 confirmation 归 unconfirmed](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L394)；前端投影 fail-closed 与确认 diff（`workflow-runs.test.ts`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
 
 ### 决策依据
 
@@ -292,8 +292,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 四态边界（无键/无 current=`missing`；current 非法=`invalid`；current 合法且 confirmation 缺失/损坏/非法/不匹配=`unconfirmed`；匹配=`confirmed`）及完成门禁 blocker 映射一致 | 尚未实现，无直接证据 | `Missing` |
-| 损坏 `confirmation` 时投影为 `unconfirmed`，卡片提供「确认清单」，确认整体替换成功并恢复 `confirmed`；同内容重声明 no-op 不阻碍恢复 | 尚未实现，无直接证据 | `Missing` |
+| 四态边界（无键/无 current=`missing`；current 非法=`invalid`；current 合法且 confirmation 缺失/损坏/非法/不匹配=`unconfirmed`；匹配=`confirmed`）及完成门禁 blocker 映射一致 | [四态边界](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist.rs#L394)；[完成门禁按状态映射 checklist_missing / confirmation_pending / 项 blockers](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L242)。 | `Covered` |
+| 损坏 `confirmation` 时投影为 `unconfirmed`，卡片提供「确认清单」，确认整体替换成功并恢复 `confirmed`；同内容重声明 no-op 不阻碍恢复 | [损坏 confirmation 经重新确认整体替换恢复 confirmed](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1058)；卡片「确认清单」入口（`run-node-session-chat.test.tsx`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
 
 ### 决策依据
 
@@ -332,9 +332,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 4 个 blocker kinds 与原始 `params.path`、不复用静态 files kind、live blockers 不写快照；顺序与共存；confirm 字段不解除清单 blockers；补齐重试成功 | 尚未实现，无直接证据 | `Missing` |
-| `current` 合法时无论是否确认都检查 items，未确认同时列出 `checklist_confirmation_pending` 与项 blockers，未确认清单不会通过；项检查只增加 blocker | 尚未实现，无直接证据 | `Missing` |
-| 停靠时 `observation`/warning 计算与展示；完成前新发现 warning 随最终事务更新；不可判定/观察不完整按 D7 降级 | 尚未实现，无直接证据 | `Missing` |
+| 4 个 blocker kinds 与原始 `params.path`、不复用静态 files kind、live blockers 不写快照；顺序与共存；confirm 字段不解除清单 blockers；补齐重试成功 | [四类清单 blockers 与既有 blockers 并列返回](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L242)。未见 live blockers 不写入停靠快照的直接断言。 | `Partial` |
+| `current` 合法时无论是否确认都检查 items，未确认同时列出 `checklist_confirmation_pending` 与项 blockers，未确认清单不会通过；项检查只增加 blocker | [current 合法时无论是否确认都检查 items，补齐后重试成功](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L242)。 | `Covered` |
+| 停靠时 `observation`/warning 计算与展示；完成前新发现 warning 随最终事务更新；不可判定/观察不完整按 D7 降级 | [停靠时 observation/warning 计算](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1257)；[不可读项不掩盖另一未变更项](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1995)。完成前新发现项随最终事务更新的直接断言未见。 | `Partial` |
 
 ### 决策依据
 
@@ -373,9 +373,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `force` 覆盖全部四个清单 blockers（含 `checklist_confirmation_pending`）并完整审计、不写确认、空集合不写审计；已确认被拒后卡片可进入 force | 尚未实现，无直接证据 | `Missing` |
-| `autoAcceptAgentCompletion` 不能确认清单；被拒保持 Pending/不重试/不写审计/deferred attention；确认清单不重新触发自动接受需手动完成；清单已确认且后续无改动可自动完成 | 尚未实现，无直接证据 | `Missing` |
-| 首轮收窄规则正负例：仅启用清单节点按「排除 `turn_unconfirmed` 与 `agent_confirmation_pending` 后至少一个 blocker」放行，正例覆盖清单各类 blockers、负例只剩 `agent_confirmation_pending`/为空/无 `turn_unconfirmed`/仅 `turn_unconfirmed` 拒绝；未启用清单节点旧行为不变；继续下一轮再 force 与卡片 force 入口可用 | 尚未实现，无直接证据 | `Missing` |
+| `force` 覆盖全部四个清单 blockers（含 `checklist_confirmation_pending`）并完整审计、不写确认、空集合不写审计；已确认被拒后卡片可进入 force | [force 覆盖全部清单 blockers、完整审计且不写确认](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L473)。 | `Covered` |
+| `autoAcceptAgentCompletion` 不能确认清单；被拒保持 Pending/不重试/不写审计/deferred attention；确认清单不重新触发自动接受需手动完成；清单已确认且后续无改动可自动完成 | [autoAccept 被清单 blockers 拒绝且确认清单不重新触发](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L582)。 | `Covered` |
+| 首轮收窄规则正负例：仅启用清单节点按「排除 `turn_unconfirmed` 与 `agent_confirmation_pending` 后至少一个 blocker」放行，正例覆盖清单各类 blockers、负例只剩 `agent_confirmation_pending`/为空/无 `turn_unconfirmed`/仅 `turn_unconfirmed` 拒绝；未启用清单节点旧行为不变；继续下一轮再 force 与卡片 force 入口可用 | [首轮收窄规则正负例且未启用节点不变](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L473)。 | `Covered` |
 
 ### 决策依据
 
@@ -416,9 +416,9 @@ park 封存与判定绑定、`prepare_completion` 完成复核、停靠时 `obse
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 先封存清单再以 `current.items` ∪ 静态 files 计算 `declaredFiles`；观察合并一次、blockers 分来源；完成复核同源；确认同一修订不误报过期；新回合覆盖旧绑定；旧节点不变 | 尚未实现，无直接证据 | `Missing` |
-| 改动/不可读/不规范化/观察不完整/超 4096 → `task_verdict_expired`；损坏清单先 `checklist_missing`；空集合不证明一致 | 尚未实现，无直接证据 | `Missing` |
-| 四类无法判定（含 `.gitignore` 运行中变化/启动忽略范围）、多匹配 glob 规则、存在性仍检查、绝不 `before == None` 当已变更；用真实 ignored/超预算大文件/二进制/符号链接/逃逸链接验证 | 尚未实现，无直接证据 | `Missing` |
+| 先封存清单再以 `current.items` ∪ 静态 files 计算 `declaredFiles`；观察合并一次、blockers 分来源；完成复核同源；确认同一修订不误报过期；新回合覆盖旧绑定；旧节点不变 | [封存后清单项绑定 declaredFiles，清单变化后过期](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1159)。 | `Covered` |
+| 改动/不可读/不规范化/观察不完整/超 4096 → `task_verdict_expired`；损坏清单先 `checklist_missing`；空集合不证明一致 | [绑定不完整写 null 并 fail-closed 为 task_verdict_expired](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L2330)。 | `Covered` |
+| 四类无法判定（含 `.gitignore` 运行中变化/启动忽略范围）、多匹配 glob 规则、存在性仍检查、绝不 `before == None` 当已变更；用真实 ignored/超预算大文件/二进制/符号链接/逃逸链接验证 | [ignored 与 .gitignore 运行中变化不可判定按项降级](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1257)；[多匹配超限后完整观察项仍判定](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1770)；[损坏基线不可用](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/worktree.rs#L1044)；[ignored 文件保留在定向捕获](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/worktree.rs#L1274)。 | `Covered` |
 
 ### 决策依据
 
@@ -460,9 +460,9 @@ park 封存与判定绑定、`prepare_completion` 完成复核、停靠时 `obse
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 卡片清单区块与 diff/`undecidablePaths` 展示；`missing`/`invalid`/`unconfirmed`/`confirmed` 分支主次操作；`confirmed` 被清单项拒绝后主操作继续、次操作 force，拒绝提示在新回合/修订/确认变化或下一次普通完成请求返回时失效/覆盖，并始终保留普通完成重试入口（右下角普通完成或「重新完成」） | 尚未实现，无直接证据 | `Missing` |
-| 与异常停靠/判定/首轮/信号并存的优先级；右下角按钮条件；force 对话框说明；拒绝提示 identity 含 revision/确认状态；无批量完成入口；自动接受与直接 API 后端兜底 | 尚未实现，无直接证据 | `Missing` |
-| 编辑器与卡片 e2e：确认后刷新、补齐文件后点击普通完成重试、拒绝提示在新回合/修订/确认变化/下一次普通完成返回后清除、删除最后静态文件/关闭交互/切换 `end_turn` 修正 | 尚未实现，无直接证据 | `Missing` |
+| 卡片清单区块与 diff/`undecidablePaths` 展示；`missing`/`invalid`/`unconfirmed`/`confirmed` 分支主次操作；`confirmed` 被清单项拒绝后主操作继续、次操作 force，拒绝提示在新回合/修订/确认变化或下一次普通完成请求返回时失效/覆盖，并始终保留普通完成重试入口（右下角普通完成或「重新完成」） | 卡片清单区块、四态分支、确认与拒绝恢复（`run-node-session-chat.test.tsx`、`run-node-deliverable-checklist`、`run-node-step-bar.test.tsx`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。 | `Partial` |
+| 与异常停靠/判定/首轮/信号并存的优先级；右下角按钮条件；force 对话框说明；拒绝提示 identity 含 revision/确认状态；无批量完成入口；自动接受与直接 API 后端兜底 | 优先级、右下角按钮条件、force 对话框与拒绝提示 identity（`run-node-session-chat.test.tsx`）：前端部分由 ora-space/desktop#1184 实现，合并后固定提交并回填链接。偏离：异常停靠与判定 blocker 同时存在时仍由判定分支决定摘要与主操作（见 ADR D9.2）。 | `Partial` |
+| 编辑器与卡片 e2e：确认后刷新、补齐文件后点击普通完成重试、拒绝提示在新回合/修订/确认变化/下一次普通完成返回后清除、删除最后静态文件/关闭交互/切换 `end_turn` 修正 | 仅有作者手动走通的真实 Desktop 记录（#2627），不算自动化证据。 | `Missing` |
 
 ### 决策依据
 
@@ -502,9 +502,9 @@ park 封存与判定绑定、`prepare_completion` 完成复核、停靠时 `obse
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 四成员固定顺序 16 子集 `CHECK`；迁移 up/down；含 `workflow_checklist` 组合降级 `'none'` 与既有映射组合；不新增表/列；`RuntimeOnly` 仍 `'none'` | 尚未实现，无直接证据 | `Missing` |
-| `bootstrap`/`view_for_session`/`supports_capability`/`start.rs` 恢复接入；与 `workflow_records` 先合入先占号协调及 5 成员 32 子集重排 | 尚未实现，无直接证据 | `Missing` |
-| 旧端拒绝 v10 与已停靠 v10 运行 `InvalidPending`/`FailRun` 失败关闭并保全证据；未启用节点恢复不变 | 尚未实现，无直接证据 | `Missing` |
+| 四成员固定顺序 16 子集 `CHECK`；迁移 up/down；含 `workflow_checklist` 组合降级 `'none'` 与既有映射组合；不新增表/列；`RuntimeOnly` 仍 `'none'` | [迁移 0040 全部 16 子集 CHECK、往返与含清单组合降级 none](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/db/src/migration/schema/schema_v0040.rs#L121)。 | `Covered` |
+| `bootstrap`/`view_for_session`/`supports_capability`/`start.rs` 恢复接入；与 `workflow_records` 先合入先占号协调及 5 成员 32 子集重排 | [能力组合路由](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/session_setup/mcp/tests.rs#L578)；`agent-runtime` 的 `checklist_view`/`composed_view` 接入（`crates/agent-runtime/src/host.rs`）无单独测试。`workflow_records` 尚未合入，本 ADR 占 `v10`/`0040`/`workflow_checklist`。 | `Partial` |
+| 旧端拒绝 v10 与已停靠 v10 运行 `InvalidPending`/`FailRun` 失败关闭并保全证据；未启用节点恢复不变 | 旧版 Desktop 真实二进制拒绝 v10 图并失败关闭已停靠 v10 运行仍无直接证据（Rust 侧仅覆盖新端版本门禁）。 | `Missing` |
 
 ### 决策依据
 
@@ -539,8 +539,8 @@ park 封存与判定绑定、`prepare_completion` 完成复核、停靠时 `obse
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 排除项不被实现：无 criteria/模型判定、非文件产出物、人工编辑/完整历史、容器内清单、跨运行遥测 | 尚未实现，无直接证据 | `Missing` |
-| 未启用清单节点全部既有行为（`completion.files`、完成信号、首轮确认与组合规则、判定、handoff、force、恢复）与旧图/旧快照不变 | 尚未实现，无直接证据 | `Missing` |
+| 排除项不被实现：无 criteria/模型判定、非文件产出物、人工编辑/完整历史、容器内清单、跨运行遥测 | [容器、end_turn、非交互与缺省策略启用清单一律拒绝](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/application/src/workflow_run/engine/agent_config.rs#L1264)。未见 `criteria` 与清单同时出现被拒的直接测试。 | `Partial` |
+| 未启用清单节点全部既有行为（`completion.files`、完成信号、首轮确认与组合规则、判定、handoff、force、恢复）与旧图/旧快照不变 | [未启用节点停靠行为不变](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L1456)；[首轮组合规则只对启用清单节点收窄](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/interactive/checklist_tests.rs#L473)；[不注入清单指令](https://github.com/ora-space/desktop/blob/2b3b88dcd196af3db94db7295fded9e08052a26b/crates/backend/src/workflow/run/executor/attempt_instructions.rs#L130)。 | `Covered` |
 
 ### 决策依据
 
