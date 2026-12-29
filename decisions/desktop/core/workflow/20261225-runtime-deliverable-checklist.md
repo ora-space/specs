@@ -6,7 +6,7 @@ status: implemented
 
 本 ADR 在[交互式节点产出物声明](20261023-interactive-deliverable-contract.md) D5 预留的「运行时清单」位置落地：当根级平图的交互式 Agent 节点配置 `agentConfig.completion.checklist: true` 时，Agent 通过独立宿主工具在任意物理 attempt 声明或修订文件交付物清单，人在节点卡片显式确认某个修订后，清单持久化在节点运行的 `payload.deliverableChecklist`，完成门禁以与当前修订匹配的确认作为验收依据，只要 `current` 合法就按现场 workspace 与节点启动基线确定性校验每个清单项的存在性与 `mustChange`。本决策不从普通 assistant 文本解析清单，不引入 criteria 或模型判定，不验收非文件产出物；`Loop`/`Iteration` 容器内、`end_turn` 遗留节点、非交互节点不在范围内。未启用清单的节点（含 v3–v9 旧图、旧快照与升级前已停靠的节点）行为完全不变，包括其首轮 `confirmInitialTurn + force` 规则。
 
-本 ADR 已转为 `implemented`：Desktop 后端（契约/domain/db 迁移 `0040`、宿主端点与 token、封存、人工确认命令、完成门禁）由 ora-space/desktop#1186 落地（合并提交 `2b3b88dcd196af3db94db7295fded9e08052a26b`），前端（投影、步骤卡片、编辑器、TS 校验与双语文档）由 ora-space/desktop#1184 落地；核心验证义务与当前直接证据（含剩余缺口）见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)。与批准版本的偏离写在 D8.2、D8.4、D9.1、D9.2 与 D9.4 对应条目内。批准时的基线为 specs `6bf9a887`、desktop `3a9b7ffd`；正文中 `desktop@3a9b7ffd:<path>:<line>` 是批准版本的定位引用，实现后以 desktop main 为准。仍未直接验证的义务：真实外部 Agent（Claude Code / OpenCode）的声明→停靠→重启恢复→确认→普通完成端到端，以及旧版 Desktop 打开已停靠 v10 运行时失败关闭并保全证据，由 ora-space/circus#1159 收尾前验收。
+本 ADR 已转为 `implemented`：Desktop 后端（契约/domain/db 迁移 `0040`、宿主端点与 token、封存、人工确认命令、完成门禁）由 ora-space/desktop#1186 落地（合并提交 `2b3b88dcd196af3db94db7295fded9e08052a26b`），前端（投影、步骤卡片、编辑器、TS 校验与双语文档）由 ora-space/desktop#1184 落地（合并提交 `fa1c73c24baf341963236907a16e84657eda0a1d`）；核心验证义务与当前直接证据（含剩余缺口）见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)。与批准版本的偏离写在 D8.2、D8.4、D9.1、D9.2 与 D9.4 对应条目内。批准时的基线为 specs `6bf9a887`、desktop `3a9b7ffd`；正文中 `desktop@3a9b7ffd:<path>:<line>` 是批准版本的定位引用，实现后以 desktop main 为准。仍未直接验证的义务：真实外部 Agent（Claude Code / OpenCode）的声明→停靠→重启恢复→确认→普通完成端到端，以及旧版 Desktop 打开已停靠 v10 运行时失败关闭并保全证据，由 ora-space/circus#1159 收尾前验收。
 
 - **涉及**：`ora-application` 图模型、校验与 `schemaVersion: 10`（`agentConfig.completion.checklist`）；`ora-domain` 可组合宿主能力新增成员 `workflow_checklist`；`ora-db` 迁移（按 main 最新顺延，当前为 `0040`）与降级映射；`ora-backend` 宿主端点、声明存储与封存、指令注入、人工确认命令、完成门禁、判定绑定与恢复接线；`ora-contracts` blocker、冲突错误与 DTO；`workflow-mock` / `workflow-runtime` / `app-shell` 编辑器、投影、卡片与门控；中英文产品文档。
 - **兼容边界**：
@@ -281,7 +281,7 @@ status: implemented
 
 ## 验收义务
 
-本 ADR 已 `implemented`，核心用例与证据状态见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)：后端证据固定于 desktop#1186 合并提交，前端证据来自 desktop#1184；仍为 `Missing` 的义务是真实旧版 Desktop 失败关闭证据与编辑器/卡片自动化 e2e，`Partial` 项的缺口逐条写在用例中。验收覆盖：
+本 ADR 已 `implemented`，核心用例与证据状态见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)：后端证据固定于 desktop#1186 合并提交 `2b3b88dc`，前端证据固定于 desktop#1184 合并提交 `fa1c73c2`；仍为 `Missing` 的义务是真实旧版 Desktop 失败关闭证据与编辑器/卡片自动化 e2e，`Partial` 项的缺口逐条写在用例中。验收覆盖：
 
 1. **配置与版本（D1）**：`completion.checklist: true` + v10 门槛；`files` 可选至少其一；根级平图 interactive + `completionSignal: "agent"`；拒绝 `end_turn`/容器/非交互/`false`/`null`/未知字段；容器写 v10 不带清单合法；v10 与判定或交接同时启用；TS 最低版本比较与 `workflowAgentConfigVersion` 先判清单；编辑器三处修正；旧图与旧端边界。
 2. **清单项与规模（D2、D7.3）**：`{path, mustChange?, description?}`、1–32 项且不能撤回为空；≤512B 最小 glob、拒绝无字面量段模式/重复 path/未知字段/显式 null；description 1–200 纯文本；超 64 KiB 整次拒绝不覆盖此前合法声明；整份清单去重合计 4096、先计数后摘要、超限按项处理（其他项存在性照常、只有未完整枚举项 `mustChange` warning）且 `declaredFiles` 不完整时过期；与静态 files 共存。
