@@ -4,6 +4,8 @@ status: implemented
 
 # 交互式节点产出物声明：先做确定性 files 校验，criteria 与运行时清单分阶段
 
+> 历史决策：本决策 D1、D5 与不变量 8 中「`checklist` 不支持、运行时清单留后续决策」的部分已由[交互式节点运行时交付物清单决策](20261225-runtime-deliverable-checklist.md)（`implemented`）承接：`completion.checklist: true`（`schemaVersion: 10`）已可配置并由宿主工具声明、人工确认后做确定性文件验收；`criteria` 仍不支持。静态 `files` 规则与本文其余内容不变。
+
 在本决策之前，交互式节点的完成只由本轮终态和输出契约决定，不知道节点「应该产出什么」。本决策给节点增加可选的、随冻结图保存的产出物声明：`agentConfig.completion.files` 声明期望存在（或必须变更）的文件，完成时由后端对照运行 workspace 与节点启动时持久化的基线做确定性校验，缺失或未变更时拒绝完成并列出原因。criteria（自然语言验收项 + 模型判定）与运行时验收清单不在本期：前者需要单独决定模型来源、凭据、成本与降级，后者依赖 agent→host 的声明信号，分别留给后续决策。
 
 本决策为 `implemented`。实现见 [ora-space/desktop#765](https://github.com/ora-space/desktop/pull/765)，Cloud 发布门禁见 [cloud#169](https://github.com/ora-space/cloud/pull/169)（合并提交 [`e35b23c1`](https://github.com/ora-space/cloud/commit/e35b23c1aa18d3abc27ba13e6a65b204718fb732)）。它在冻结图里增加可选字段，并把声明该字段的图提升到 `agentConfig.schemaVersion: 4`；完成路径复用现有 blocker 与 `WorkflowNodeIncomplete`，不新增命令、错误码或数据库迁移。Cloud 的发布门禁拒绝该字段，无声明节点的行为保持不变；`Loop`/`Iteration` 区域与 `agent 自报完成`不在范围内。核心测试用例与证据状态见[交互式节点产出物声明用例](../../../../test-cases/desktop/core/workflow/interactive-deliverable-contract.md)。

@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 交互式节点运行时交付物清单：宿主声明、人工确认后按已确认修订做确定性文件验收
 
 本 ADR 在[交互式节点产出物声明](20261023-interactive-deliverable-contract.md) D5 预留的「运行时清单」位置落地：当根级平图的交互式 Agent 节点配置 `agentConfig.completion.checklist: true` 时，Agent 通过独立宿主工具在任意物理 attempt 声明或修订文件交付物清单，人在节点卡片显式确认某个修订后，清单持久化在节点运行的 `payload.deliverableChecklist`，完成门禁以与当前修订匹配的确认作为验收依据，只要 `current` 合法就按现场 workspace 与节点启动基线确定性校验每个清单项的存在性与 `mustChange`。本决策不从普通 assistant 文本解析清单，不引入 criteria 或模型判定，不验收非文件产出物；`Loop`/`Iteration` 容器内、`end_turn` 遗留节点、非交互节点不在范围内。未启用清单的节点（含 v3–v9 旧图、旧快照与升级前已停靠的节点）行为完全不变，包括其首轮 `confirmInitialTurn + force` 规则。
 
-本 ADR 为 `approved`：契约按评审结论定稿，实现落地前不改变现有行为；核心验证义务与证据状态见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)。基线为 specs `6bf9a887`、desktop `3a9b7ffd`；正文中 `desktop@3a9b7ffd:<path>:<line>` 指该版本，实现前按最新 main 复核。
+本 ADR 已转为 `implemented`：Desktop 后端（契约/domain/db 迁移 `0040`、宿主端点与 token、封存、人工确认命令、完成门禁）由 ora-space/desktop#1186 落地（合并提交 `2b3b88dcd196af3db94db7295fded9e08052a26b`），前端（投影、步骤卡片、编辑器、TS 校验与双语文档）由 ora-space/desktop#1184 落地；核心验证义务与当前直接证据（含剩余缺口）见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)。与批准版本的偏离写在 D8.2、D8.4、D9.1、D9.2 与 D9.4 对应条目内。批准时的基线为 specs `6bf9a887`、desktop `3a9b7ffd`；正文中 `desktop@3a9b7ffd:<path>:<line>` 是批准版本的定位引用，实现后以 desktop main 为准。仍未直接验证的义务：真实外部 Agent（Claude Code / OpenCode）的声明→停靠→重启恢复→确认→普通完成端到端，以及旧版 Desktop 打开已停靠 v10 运行时失败关闭并保全证据，由 ora-space/circus#1159 收尾前验收。
 
 - **涉及**：`ora-application` 图模型、校验与 `schemaVersion: 10`（`agentConfig.completion.checklist`）；`ora-domain` 可组合宿主能力新增成员 `workflow_checklist`；`ora-db` 迁移（按 main 最新顺延，当前为 `0040`）与降级映射；`ora-backend` 宿主端点、声明存储与封存、指令注入、人工确认命令、完成门禁、判定绑定与恢复接线；`ora-contracts` blocker、冲突错误与 DTO；`workflow-mock` / `workflow-runtime` / `app-shell` 编辑器、投影、卡片与门控；中英文产品文档。
 - **兼容边界**：
@@ -174,26 +174,26 @@ status: approved
 ### D8：能力持久化、迁移、降级、版本与范围边界
 
 1. **能力持久化**：`SessionHostCapabilities` 四成员规范编码固定顺序 `workflow_completion,workflow_handoff,workflow_task_verdict,workflow_checklist`，无空格、逗号分隔，空集为 `'none'`（`desktop@3a9b7ffd:crates/domain/src/session.rs:106-180` 的位集合与 wire/database 编解码需扩展）。数据库 `sessions.host_capabilities` 的 `CHECK` 从三成员 8 子集扩为四成员全部 16 子集；既有 `'none'`、`'workflow_completion'`、`'workflow_handoff'`、`'workflow_completion,workflow_handoff'` 与含 `workflow_task_verdict` 的四个值语义不变；不新增表或列。
-2. **迁移编号**：desktop 当前最新迁移为 `0039`（会话分支谱系的 `schema_v0039.rs`，由 `f724d606c` 引入并由 `schema.rs` 注册；`desktop@3a9b7ffd:crates/db/src/migration/schema.rs:40-41,87-88`）。本 ADR 的新迁移按 main 最新顺延为 **`0040`**，实现与合并前再按最新 main 核对编号。
+2. **迁移编号**：desktop 当前最新迁移为 `0039`（会话分支谱系的 `schema_v0039.rs`，由 `f724d606c` 引入并由 `schema.rs` 注册；`desktop@3a9b7ffd:crates/db/src/migration/schema.rs:40-41,87-88`）。本 ADR 的新迁移按 main 最新顺延为 **`0040`**；实现落地为 `schema_v0040.rs`（desktop#1186 合并时 main 最新为 `0039`）。
 3. **降级映射**：任何含 `workflow_checklist` 的组合（即使同时含 `workflow_completion`、`workflow_handoff` 或 `workflow_task_verdict`）一律归一为 `'none'`；不含 `workflow_checklist` 时沿用交互判定 ADR D2 的映射（含 `workflow_task_verdict` → `'none'`，含 `workflow_completion` → `'workflow_completion'`，仅 `workflow_handoff` → `'none'`）。理由：旧二进制不认识清单工具，若保留 `workflow_completion` 会让受清单约束的节点失去清单端点却仍可被普通确认放行（fail-open）；统一降为 `'none'` 使旧二进制没有任何宿主工具、节点不可普通完成（fail-closed）。迁移必须带 up/down 测试。
-4. **与 `workflow_records` 的协调（先合入原则）**：交接说明第二期（proposed）也计划新增 `workflow_records` 成员、迁移与一个 `agentConfig.schemaVersion`。**先合入 main 的一方使用 `v10`、迁移 `0040` 与 `workflow_task_verdict` 之后的下一个能力位置，后合入的顺延**（下一个 schemaVersion、下一个迁移编号、下一个能力位置）。本 ADR 按当前 main 以 `v10`、`0040`、`workflow_checklist` 为下一个能力位置编写；若 `workflow_records` 先合入，本 ADR 的版本号、迁移编号与能力成员顺序相应顺延，并在合并前同步更新本 ADR 与 `SessionHostCapabilities` 编码。两者分别合入时：先合入者的迁移建立其能力取值与 `CHECK`/降级 `CASE`，后合入者在下一个迁移编号中把 `CHECK` 扩为 5 成员 32 子集、固定顺序并重排降级 `CASE`；只有刻意在同一 PR 合入时才共用同一迁移统一重排。本 ADR 的降级要求（含 `workflow_checklist` → `'none'`）在合并后的 `CASE` 中保持不变。
+4. **与 `workflow_records` 的协调（先合入原则）**：交接说明第二期（proposed）也计划新增 `workflow_records` 成员、迁移与一个 `agentConfig.schemaVersion`。**先合入 main 的一方使用 `v10`、迁移 `0040` 与 `workflow_task_verdict` 之后的下一个能力位置，后合入的顺延**（下一个 schemaVersion、下一个迁移编号、下一个能力位置）。本 ADR 按当前 main 以 `v10`、`0040`、`workflow_checklist` 为下一个能力位置编写；若 `workflow_records` 先合入，本 ADR 的版本号、迁移编号与能力成员顺序相应顺延，并在合并前同步更新本 ADR 与 `SessionHostCapabilities` 编码。两者分别合入时：先合入者的迁移建立其能力取值与 `CHECK`/降级 `CASE`，后合入者在下一个迁移编号中把 `CHECK` 扩为 5 成员 32 子集、固定顺序并重排降级 `CASE`；只有刻意在同一 PR 合入时才共用同一迁移统一重排。本 ADR 的降级要求（含 `workflow_checklist` → `'none'`）在合并后的 `CASE` 中保持不变。**协调结果**：本 ADR 先合入 main，占 `v10`、迁移 `0040` 与 `workflow_task_verdict` 之后的第 4 个能力位置 `workflow_checklist`；交接说明第二期落地时按上述规则顺延。
 5. **旧端与范围**：旧版 Desktop 解析 `schemaVersion: 10` 按既有版本门禁显式拒绝；旧端打开磁盘上已停靠的 v10 运行时，因冻结图无法解析且存在 `Pending`/`Running` 行而走 `InvalidPending`/`FailRun` 失败关闭并保全候选与文件证据（沿用 scoped interactive ADR D1.3 先例；旧二进制行为未实测，实现期需直接证据，见风险）。
 6. **范围边界**：v1 仅根级平图交互式 Agent + `completionSignal: "agent"`；`foreach`/`while` 容器内启用 `checklist` 在图校验阶段拒绝（即使 scoped interactive ADR 已支持 v9 容器内交互，也不在本期扩展位置守卫、容器取消/`loopExit`、`active_interactive_waiting` 恢复与调试矩阵）；容器成员写 `schemaVersion: 10` 但不带 `checklist` 仍然合法，只拒绝清单本身。不迁移历史运行，不改变未启用清单节点的恢复与能力持久化行为。
 
 ### D9：投影、卡片、编辑器、契约与文档
 
-1. **投影**：`packages/workflow-runtime/src/types.ts` 新增 `WorkflowNodeDeliverableChecklist` 类型并挂入 `GraphWorkflowNodeState`，包含 D5.6 的字段（含 `observation.undecidablePaths` 与 `confirmation.items` 相对当前 `current` 的增/删/改差异）；`packages/app-shell/src/state/data/workflow-runs.ts` 的 payload 解析读取 `deliverableChecklist`，容错解析、未知/非法值 fail-closed，`parseCompletion` 保持既有字段与 `ready` 计算不变。投影只读 payload，不读历史、不扫 workspace、不读 `taskVerdict` 的模型输出。
+1. **投影**：`packages/workflow-runtime/src/types.ts` 新增 `WorkflowNodeDeliverableChecklist` 类型并挂入 `GraphWorkflowNodeState`，包含 D5.6 的字段（含 `observation.undecidablePaths` 与 `confirmation.items` 相对当前 `current` 的增/删/改差异）；`packages/app-shell/src/state/data/workflow-runs.ts` 的 payload 解析读取 `deliverableChecklist`，容错解析、未知/非法值 fail-closed，`parseCompletion` 保持既有字段与 `ready` 计算不变。投影只读 payload，不读历史、不扫 workspace、不读 `taskVerdict` 的模型输出。**与批准版本的偏离（校验深度）**：前端投影对 `current`/`confirmation.items` 只做形状级 fail-closed（路径非空、字段类型、`revision`/`digest` 匹配与 items 一致），不复用后端的路径/glob 规则、排序与 digest 重算校验；因此损坏的条目（例如无字面量段的模式）在前端可能显示为 `confirmed`，由后端完成门禁拒绝兜底，用户可「继续」让 Agent 重新声明。
 2. **卡片分支与门控（不只是 `ready` 门控）**：启用清单的节点都是 `agent` 策略，停靠时必有 `agent_signal_pending`、`agent_confirmation_pending` 或异常/精确 blocker 之一（首轮还叠加 `turn_unconfirmed`），`completion.ready` 在等待期间本来就不会为真。真正要改的是 `requiresAgentConfirmation` 路径（`desktop@3a9b7ffd:packages/app-shell/src/features/workflow-run/run-node-session-chat.tsx:157,242-244`）：当前 `completionActionable` 因 `requiresAgentConfirmation` 为真而启用右下角按钮，卡片显示「确认并完成」，且**该分支当前没有 force 按钮**。启用清单后必须比照判定 blocker 增加清单分支：
    - **清单区块**：始终展示条目 `path`/`description`/`mustChange`、声明来源（可折叠）、确认状态与时间、确认时与当前清单的增/删/改 diff，以及 `observation.undecidablePaths`（当 `observation.revision == current.revision` 时逐项标明哪些项无法验证是否变更，需在「确认清单」前可见）；无声明/损坏时显示等待声明或 fail-closed 提示。
    - **`missing` / `invalid`**：卡片主操作「继续」（当前步骤），次操作「仍然完成（force，二次确认）」，不显示「确认并完成」，右下角普通完成按钮禁用。
    - **`unconfirmed`**：卡片主操作「确认清单」（调用 `confirmWorkflowNodeChecklist`，绑定当前 `revision + digest`），次操作「仍然完成（force，二次确认）」，不显示「确认并完成」，右下角普通完成按钮禁用；`confirmation` 损坏同属 `unconfirmed`，点击确认即可整体替换修复；卡片用 `confirmation.items` 与 `current.items` 的 diff 显示发生了什么变化，不能只提示「清单已更新」；确认成功后刷新为已确认状态并清除旧的未确认提示（继续对话仍可通过会话输入框补充提示）。
    - **`confirmed`**：恢复既有分支（首轮确认、agent 信号「确认并完成」/等待信号、`ready` 普通完成）；普通完成入口保持可用：卡片右下角普通完成按钮（或明确的「重新完成」重试操作）在 `confirmed` 且既有门禁允许时保持可用，用户手动补齐文件后点击重试即可成功。完成若因清单项 blockers（`checklist_item_missing`/`checklist_item_unchanged` 等）被拒，卡片主操作改为「继续」、次操作为「仍然完成（force，二次确认）」，并保留上述普通完成重试入口；这次拒绝提示只在新回合、清单修订、确认状态变化，或**下一次普通完成请求返回后**失效/覆盖（投影只读持久 payload、不扫描 workspace；文件补齐本身不改变 identity）。
-   - **优先级**：异常停靠（`parkKind = abnormal` 或精确 stop/output blocker）最高，主操作「继续」、次操作 force，不显示普通确认完成；判定 blocker（`task_verdict_failed`/`task_verdict_missing`/`task_verdict_expired`）次之，按交互判定 ADR D4 显示「继续 + force」，不显示「确认并完成」；随后是清单 `missing`/`invalid`/`unconfirmed` 分支（主操作继续或确认清单，次操作 force），优先于首轮确认、agent 信号「确认并完成」与等待信号分支；清单 `confirmed` 后再按既有的首轮确认 → agent 确认/等待信号 → ready 普通完成顺序。清单区块在异常/判定分支仍展示状态、warnings 与确认动作（确认本身不推进节点，不改变异常/判定阻断）。
+   - **优先级**：异常停靠（`parkKind = abnormal` 或精确 stop/output blocker）最高，主操作「继续」、次操作 force，不显示普通确认完成；判定 blocker（`task_verdict_failed`/`task_verdict_missing`/`task_verdict_expired`）次之，按交互判定 ADR D4 显示「继续 + force」，不显示「确认并完成」；随后是清单 `missing`/`invalid`/`unconfirmed` 分支（主操作继续或确认清单，次操作 force），优先于首轮确认、agent 信号「确认并完成」与等待信号分支；清单 `confirmed` 后再按既有的首轮确认 → agent 确认/等待信号 → ready 普通完成顺序。清单区块在异常/判定分支仍展示状态、warnings 与确认动作（确认本身不推进节点，不改变异常/判定阻断）。**与批准版本的偏离（判定与异常并存）**：最终实现沿用交互判定 ADR D4 的既有展示——快照同时带 `parkKind = abnormal` 与判定 blocker 时，卡片摘要与主操作由判定分支决定（「继续 + force」、判定 force 说明），异常原因列在备注中；清单区块与内联确认仍展示，门禁结果不受影响。
    - **完成入口清单**：卡片各分支按钮、右下角完成按钮、force 对话框（二次确认 + 完整审计说明）、`autoAcceptAgentCompletion`、直接调用完成 API；**没有批量完成入口**。后端门禁兜底自动接受与直接 API；前端所有入口不得仅凭 `completion.ready` 或 `requiresAgentConfirmation` 启用普通完成，启用清单节点还需 `checklist.status === "confirmed"`。
    - **force 对话框**：按被覆盖的清单 blockers（`checklist_missing`、`checklist_confirmation_pending`、`checklist_item_missing`、`checklist_item_unchanged`）说明后果与留痕；首轮停靠时仍随请求携带 `confirmInitialTurn: true`；不因输出契约不满足而禁用 force（沿用交互判定 ADR D4）。
    - **拒绝原因过期判断**：当前卡片用 `completionTurnIdentity = nodeRunId:userSeq:endedSeq`（`run-node-session-chat.tsx:198-200`）判断上次拒绝提示是否过期；确认清单不产生新回合，必须把 `current.revision`、`current.digest` 与确认匹配状态（或 `checklist.status`）纳入 identity（或确认成功后清除 rejection），否则旧的「清单未确认」或清单项 blockers 提示会一直留在卡片上。新回合、新修订、确认成功或下一次普通完成请求返回会让旧提示失效/覆盖；文件补齐本身不改变投影 identity。
 3. **契约同步**：`crates/contracts/src/error.rs` 的 `WorkflowNodeCompletionBlockerKind`（`desktop@3a9b7ffd:crates/contracts/src/error.rs:295-320`）、TS union（`desktop@3a9b7ffd:packages/workflow-runtime/src/types.ts:436-451`）、`WorkflowNodeCompletionBlockerParams`、`WorkflowNodeIncomplete` 渲染与双语本地化文案加入 4 个清单 blocker；新增错误 `WorkflowNodeChecklistChanged` 及其 params/DTO/schema 生成（`crates/contracts` 与 `packages/contracts`）。四个清单 blocker 只在完成时计算、不写入停靠快照（确认命令在缺失/损坏时复用 `checklist_missing` 作为拒绝原因，也不写快照），**因此 `normalizeCompletionBlockerKind` 不需要改动**（现有 `file_missing`/`file_unchanged` 也不在该列表里）；需要改的是拒绝结果的文案映射（如 `completionBlockerReasonKey`、`WorkflowNodeIncomplete` 消息渲染与中英文翻译）。若未来实现让清单 blocker 进入停靠快照，才需要扩展该归一化，否则未知 kind 会被读成 `turn_unknown`。
-4. **校验链、传输与版本工具**：`workflow-mock` 与 `workflow-transfer` 扩展 `schemaVersion` 至 10、`completion.checklist` 与 `files` 组合/范围校验、无字面量段模式拒绝与整份清单 4096 上限、新 blocker/错误类型；按 D1.4 先把 TS 逐版本枚举比较改为最低版本比较（`validation.ts` 的 `isWorkflowAgentConfig`、`workflow-transfer.ts` 的 `handoff`/`completion`/完成策略/`failureBlock` 检查）并让 `workflowAgentConfigVersion` 最先判断清单，否则同时启用清单与判定或交接会无法保存/导入；图 codec 往返与编辑器规范化保持原值交给校验器（不静默丢弃非法值）；编辑器三处清单丢失/非法行为按 D5.8 修正。确认命令的 handler/route 按现有完成命令同层路径注册。Rust/TS/mock/transfer/codec/editor 必须一致。
+4. **校验链、传输与版本工具**：`workflow-mock` 与 `workflow-transfer` 扩展 `schemaVersion` 至 10、`completion.checklist` 与 `files` 组合/范围校验、无字面量段模式拒绝与整份清单 4096 上限、新 blocker/错误类型；按 D1.4 先把 TS 逐版本枚举比较改为最低版本比较（`validation.ts` 的 `isWorkflowAgentConfig`、`workflow-transfer.ts` 的 `handoff`/`completion`/完成策略/`failureBlock` 检查）并让 `workflowAgentConfigVersion` 最先判断清单，否则同时启用清单与判定或交接会无法保存/导入；图 codec 往返与编辑器规范化保持原值交给校验器（不静默丢弃非法值）；编辑器三处清单丢失/非法行为按 D5.8 修正。确认命令的 handler/route 按现有完成命令同层路径注册。Rust/TS/mock/transfer/codec/editor 必须一致。**与批准版本的偏离（导入预览）**：`workflow-transfer` 的导入预览不拦截非 Agent 节点携带的 `completion.checklist`，该图要到发布时的 Rust 图校验才被拒绝。
 5. **产品文档与词汇**：实现落地时更新 `docs/workflows/workflow-runs.md:265` 与 `workflow-runs.zh.md:86` 中「`criteria`/`checklist` 未支持被拒绝」的句子，改为引用本 ADR 的 v10 运行时清单规则、宿主工具、确认、force 与恢复边界；在共享词汇表 `domain/glossary.md` 补充「运行时交付物清单」词条；中英文案与编辑器提示同步。
 6. **可观测范围**：v1 不做跨运行声明遵从率统计、遥测或独立观测管线；只保证功能状态可观察——投影展示 `missing / unconfirmed / confirmed / invalid`、确认 diff、`observation.undecidablePaths` 与 warning，完成拒绝返回稳定 blocker kinds，`completion_forced` 记录完整覆盖集合。Agent 不调用工具或 `http_mcp_supported == false` 时表现为未声明 → `checklist_missing`，可继续对话或 force；不因不支持 HTTP MCP 而拒绝注入或伪装成功。
 
@@ -256,7 +256,7 @@ status: approved
 - **确认与完成的并发**：完成流程只在认领与提交时持有 gate，`prepare_completion` 在 gate 外执行；确认命令必须在 gate 内检查 `completing_node_runs` 并返回 `WorkflowNodeNotAwaitingInput`，否则会出现 `completion_forced` 记录与 payload 确认事实矛盾。若确认先提交，完成认领后的 `prepare` 必须重读新 payload；需补并发测试。
 - **能力成员/迁移编号/版本号与 `workflow_records` 的协调**：`workflow_records` 也占 `schemaVersion`、能力成员与迁移；先合入 main 者占 `v10`/`0040`/下一个能力位置，后合入者顺延；分别合入时由后合入者的下一个迁移扩为 5 成员 32 子集并重排降级 `CASE`，同 PR 合入才共用迁移。
 - **TS 版本判断与编辑器缺陷**：TS 逐版本枚举（`validation.ts`、`workflow-transfer.ts`、`workflowAgentConfigVersion`）若只补 10 而不先改成最低版本比较，或 `workflowAgentConfigVersion` 不先判断清单，会让「清单 + 判定/交接」无法保存/导入或版本回落错误；编辑器三处（删除最后静态文件、关闭交互、切换 `end_turn`）不同步修正会丢失或留下非法清单。需跨 Rust/TS/mock/transfer/codec/editor 与 e2e 回归。
-- **旧端失败关闭证据**：旧端解析 v10 拒绝可由版本门禁推出；旧二进制打开 v10 已停靠运行走 `InvalidPending`/`FailRun` 为沿用 scoped interactive ADR D1.3 的推断，未在旧二进制实测，实现期需直接证据。旧端失败关闭与 v10 版本门禁是 Desktop 边界义务。
+- **旧端失败关闭证据**：旧端解析 v10 拒绝由版本门禁实现；旧二进制打开 v10 已停靠运行走 `InvalidPending`/`FailRun` 为沿用 scoped interactive ADR D1.3 的推断，实现后仍未在真实旧二进制实测，是本 ADR 剩余的直接证据缺口（由 ora-space/circus#1159 收尾前验收）。
 - **并发锁与调试兼容**：声明接受/封存与取消事务需在同一串行锁内（具体锁复用点如 `serialize_host_attempt` 或独立 store 需实现前对照最新 `completion.rs`/`session.rs` 核对）；局部调试可编辑路径是否纳入 `completion.checklist`、调试替换 nodeRun 时旧清单只读隔离按现有模式核对。
 - **不扩容器与范围外代价**：容器内用户会在编辑器看到禁用提示，需等后续 ADR；Agent 不调用工具或 `http_mcp_supported == false` 时停在 `checklist_missing`，只能继续对话或 force，不做能力探测或自动降级。
 - **每回合成本与用户困惑**：任意回合可声明会增加每回合一次宿主指令注入与 token 轮换；确认后 Agent 再修订会使节点退回未确认，卡片与文案必须以 diff 展示变化并明确提示需重新确认，否则用户会误以为确认丢失。
@@ -269,9 +269,9 @@ status: approved
 - `Loop`/`Iteration` 容器内运行时清单：需要接入共享活动位置守卫、容器取消/`loopExit`、`active_interactive_waiting` 恢复与调试矩阵，另立后续 ADR。
 - 声明遵从率统计/遥测与能力探测：v1 不做跨运行统计，也不按 `http_mcp_supported` 自动降级；后续若需要，须另开 ADR 定义字段、隐私与幂等规则。
 - 首轮有信号且只缺静态文件时 `InvalidRequest` 的既有问题：本决策仅对启用清单节点收窄首轮 `confirmInitialTurn + force` 例外，静态文件的同类问题另开事项。
-- 与 `workflow_records`（交接说明第二期 proposed）的最终版本号/迁移编号/能力成员顺序、5 成员 32 子集编码、降级 `CASE` 协调结果，需在两者实现前按「先合入者占 v10/0040/下一个能力位置」规则确定。
+- 与 `workflow_records`（交接说明第二期 proposed）的 5 成员 32 子集编码与降级 `CASE` 重排：本 ADR 已先合入并占 `v10`/`0040`/`workflow_checklist`（见 D8.4 协调结果），其余由该决策落地时顺延。
 
-## 落地顺序
+## 落地记录
 
 1. **运行 1（specs ADR 与核心用例）**：本 ADR 按评审意见修订并转为 `approved`，在**同一个 specs PR** 新增核心测试用例 `test-cases/desktop/core/workflow/runtime-deliverable-checklist.md`（初始证据状态为 `Missing`/`Partial`，不引用未合并实现）与 `test-cases/desktop/core/workflow/README.md` 索引行。核心用例时机与 `AGENTS.md` 对 `approved` 的要求一致，不再另开紧随 PR。
 2. **运行 2（desktop 实现，最多拆两步）**：
@@ -281,7 +281,7 @@ status: approved
 
 ## 验收义务
 
-本 ADR 已 `approved`，核心用例与证据状态见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)；实现前直接证据为 `Missing`/`Partial`，实现后回填证据并同步目录 `README.md`。验收覆盖：
+本 ADR 已 `implemented`，核心用例与证据状态见[运行时交付物清单核心用例](../../../../test-cases/desktop/core/workflow/runtime-deliverable-checklist.md)：后端证据固定于 desktop#1186 合并提交，前端证据来自 desktop#1184；仍为 `Missing` 的义务是真实旧版 Desktop 失败关闭证据与编辑器/卡片自动化 e2e，`Partial` 项的缺口逐条写在用例中。验收覆盖：
 
 1. **配置与版本（D1）**：`completion.checklist: true` + v10 门槛；`files` 可选至少其一；根级平图 interactive + `completionSignal: "agent"`；拒绝 `end_turn`/容器/非交互/`false`/`null`/未知字段；容器写 v10 不带清单合法；v10 与判定或交接同时启用；TS 最低版本比较与 `workflowAgentConfigVersion` 先判清单；编辑器三处修正；旧图与旧端边界。
 2. **清单项与规模（D2、D7.3）**：`{path, mustChange?, description?}`、1–32 项且不能撤回为空；≤512B 最小 glob、拒绝无字面量段模式/重复 path/未知字段/显式 null；description 1–200 纯文本；超 64 KiB 整次拒绝不覆盖此前合法声明；整份清单去重合计 4096、先计数后摘要、超限按项处理（其他项存在性照常、只有未完整枚举项 `mustChange` warning）且 `declaredFiles` 不完整时过期；与静态 files 共存。
